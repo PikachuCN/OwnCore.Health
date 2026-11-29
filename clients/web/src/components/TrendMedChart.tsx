@@ -8,8 +8,14 @@ import {
   Pill,
   Slash,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, EmptyState, SectionHeader, StatusPill } from '@/components/ui';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  Card,
+  EmptyState,
+  InnerCard,
+  SectionHeader,
+  StatusPill,
+} from '@/components/ui';
 import {
   abnormalFlagLabel,
   bodyRegionLabel,
@@ -94,6 +100,79 @@ function markerTypeLabel(type: MedicationMarker['event_type']): string {
   }
 }
 
+/**
+ * Monotone cubic Hermite spline (Fritsch-Carlson) for smooth Halden-style curves
+ * without inventing misleading peaks/valleys beyond actual medical measurements.
+ */
+function buildMonotonePath(pts: { x: number; y: number }[]): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) {
+    return `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+  }
+  if (pts.length === 2) {
+    return `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)} L ${pts[1]!.x.toFixed(1)} ${pts[1]!.y.toFixed(1)}`;
+  }
+
+  const n = pts.length;
+  const dx: number[] = [];
+  const slopes: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    const deltaX = pts[i + 1]!.x - pts[i]!.x;
+    dx.push(deltaX);
+    slopes.push(deltaX > 0.001 ? (pts[i + 1]!.y - pts[i]!.y) / deltaX : 0);
+  }
+
+  const tangents: number[] = new Array<number>(n).fill(0);
+  tangents[0] = slopes[0] ?? 0;
+  tangents[n - 1] = slopes[n - 2] ?? 0;
+
+  for (let i = 1; i < n - 1; i += 1) {
+    const sPrev = slopes[i - 1] ?? 0;
+    const sNext = slopes[i] ?? 0;
+    if (sPrev * sNext <= 0) {
+      tangents[i] = 0;
+    } else {
+      tangents[i] = (sPrev + sNext) / 2;
+    }
+  }
+
+  for (let i = 0; i < n - 1; i += 1) {
+    const s = slopes[i] ?? 0;
+    if (Math.abs(s) < 1e-6) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+      continue;
+    }
+    const alpha = (tangents[i] ?? 0) / s;
+    const beta = (tangents[i + 1] ?? 0) / s;
+    const mag = Math.hypot(alpha, beta);
+    if (mag > 3) {
+      const scale = 3 / mag;
+      tangents[i] = scale * alpha * s;
+      tangents[i + 1] = scale * beta * s;
+    }
+  }
+
+  const parts: string[] = [`M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`];
+  for (let i = 0; i < n - 1; i += 1) {
+    const p0 = pts[i]!;
+    const p1 = pts[i + 1]!;
+    const stepX = dx[i] ?? 0;
+    if (stepX <= 0.001) {
+      parts.push(`L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`);
+      continue;
+    }
+    const cp1x = p0.x + stepX / 3;
+    const cp1y = p0.y + ((tangents[i] ?? 0) * stepX) / 3;
+    const cp2x = p1.x - stepX / 3;
+    const cp2y = p1.y - ((tangents[i + 1] ?? 0) * stepX) / 3;
+    parts.push(
+      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
+    );
+  }
+  return parts.join(' ');
+}
+
 export function TrendMedChart({
   seriesList,
   medicationMarkers,
@@ -103,6 +182,9 @@ export function TrendMedChart({
   medicationMarkers: MedicationMarker[];
   compact?: boolean;
 }) {
+  const rawUid = useId();
+  const areaGradId = `owncoreTrendArea-${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
   const [activeKey, setActiveKey] = useState<string>('');
   const [selection, setSelection] = useState<Selection | null>(null);
   const chartBoxRef = useRef<HTMLDivElement | null>(null);
@@ -267,9 +349,7 @@ export function TrendMedChart({
       y: yOf(p.val),
     }));
 
-    const linePath = plottedPoints
-      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-      .join(' ');
+    const linePath = buildMonotonePath(plottedPoints);
 
     const areaPath =
       plottedPoints.length > 1
@@ -323,7 +403,7 @@ export function TrendMedChart({
 
   if (seriesList.length === 0) {
     return (
-      <Card className="p-5">
+      <Card className="p-5 sm:p-6">
         <SectionHeader
           title="指标趋势与用药影响曲线"
           subtitle="不同单位与测量设备严格分轨呈现，绝不混轴绘图。"
@@ -332,20 +412,20 @@ export function TrendMedChart({
           className="mt-4"
           icon={Activity}
           title="暂无可绘制的指标曲线"
-          description="当前档案尚未录入结构化体征或检验数值。您可以通过「记数值」录入血糖、尿酸、血压或心率后自动生成趋势曲线。"
+          description="当前档案尚未录入结构化体征或检验数值。通过「记数值」录入血糖、尿酸、血压或心率后即可生成趋势曲线。"
         />
       </Card>
     );
   }
 
   return (
-    <Card className={cn('p-4 sm:p-5', compact && 'p-4')}>
+    <Card className={cn('p-5 sm:p-6', compact && 'p-4')}>
       <SectionHeader
         title="指标趋势与用药影响曲线"
         subtitle="按「指标 + 原始单位 + 测量设备」严格分轨切换，叠加用药起停与实际服药打卡时间轴。"
         action={
           activeSeries && (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-subtle px-2.5 py-1 text-[11px] font-medium text-muted-foreground tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-lavender-border bg-accent-lavender-soft/65 px-3 py-1 text-[11px] font-medium text-accent-lavender-fg tabular-nums">
               <span>{bodyRegionLabel(activeSeries.body_region)}</span>
               <span>·</span>
               <span>{activeSeries.points.length} 条读数</span>
@@ -356,7 +436,7 @@ export function TrendMedChart({
 
       {/* Server-separated series selector pills — NEVER mix units or devices */}
       <div
-        className="mt-3.5 flex flex-wrap gap-1.5"
+        className="mt-4 flex flex-wrap gap-2"
         role="tablist"
         aria-label="指标分轨切换（按单位与设备隔离）"
       >
@@ -370,17 +450,29 @@ export function TrendMedChart({
               aria-selected={isActive}
               onClick={() => setActiveKey(series.series_key)}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors',
+                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-xs transition-all',
                 isActive
-                  ? 'border-primary/40 bg-accent font-semibold text-accent-foreground'
-                  : 'border-border bg-surface-subtle/60 text-muted-foreground hover:bg-surface-subtle hover:text-foreground',
+                  ? 'border-primary bg-primary font-medium text-primary-foreground shadow-[0_6px_16px_-10px_rgba(35,30,48,0.5)]'
+                  : 'border-border bg-surface-subtle/80 text-muted-foreground hover:border-accent-lavender-border hover:bg-card hover:text-foreground',
               )}
             >
-              <span>{series.metric_name}</span>
-              <span className="rounded bg-card/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
+              <span className="whitespace-nowrap">{series.metric_name}</span>
+              <span
+                className={cn(
+                  'rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums',
+                  isActive
+                    ? 'bg-primary-foreground/18 text-primary-foreground'
+                    : 'bg-card text-foreground',
+                )}
+              >
                 {series.unit_raw}
               </span>
-              <span className="text-[11px] opacity-80">
+              <span
+                className={cn(
+                  'max-w-[110px] truncate text-[11px]',
+                  isActive ? 'text-primary-foreground/80' : 'opacity-80',
+                )}
+              >
                 {series.source_device_label || series.source_device}
               </span>
             </button>
@@ -393,10 +485,10 @@ export function TrendMedChart({
         <div className="mt-4">
           <div
             ref={chartBoxRef}
-            className="overflow-hidden rounded-xl border border-border bg-surface-subtle/35 p-2.5 sm:p-3.5"
+            className="overflow-hidden rounded-[20px] border border-border/90 bg-surface-subtle/45 p-3 sm:p-4"
           >
-            {/* Clean HTML header strip above SVG: reference range + clickable medication plan milestones (zero overlap on mobile or desktop!) */}
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+            {/* Clean HTML header strip above SVG: clickable coral medication plan milestones + soft sage reference range badge (zero overlap on mobile or desktop!) */}
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-1.5">
                 {geometry.planEvents.map((ev) => {
                   const isStart = ev.marker.event_type === 'plan_started';
@@ -411,15 +503,15 @@ export function TrendMedChart({
                         setSelection({ kind: 'marker', marker: ev.marker })
                       }
                       className={cn(
-                        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors',
+                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all',
                         isSelected
-                          ? 'border-primary bg-primary text-primary-foreground'
+                          ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
                           : isStart
-                            ? 'border-accent-border bg-accent text-accent-foreground hover:border-primary/60'
-                            : 'border-border bg-nodata-bg text-muted-foreground hover:text-foreground',
+                            ? 'border-accent-coral-border bg-accent-coral-soft text-accent-coral-fg hover:border-accent-coral'
+                            : 'border-nodata-border bg-nodata-bg text-nodata-fg hover:text-foreground',
                       )}
                     >
-                      <Pill className="h-3 w-3 shrink-0 stroke-[1.75]" />
+                      <Pill className="h-3 w-3 shrink-0 stroke-[1.6]" />
                       <span className="whitespace-nowrap">
                         {isStart ? '起用' : '停用'} {ev.marker.medication_name}
                         {ev.marker.dose_label ? ` ${ev.marker.dose_label}` : ''}
@@ -433,8 +525,8 @@ export function TrendMedChart({
               </div>
 
               {activeSeries.ref_range_raw && (
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-accent-border/70 bg-accent/60 px-2 py-0.5 text-[11px] font-medium text-accent-foreground tabular-nums">
-                  <span className="h-2 w-2 rounded-xs border border-primary/50 bg-primary/15" />
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent-sage-border bg-accent-sage-soft/90 px-2.5 py-1 text-[11px] font-medium text-accent-sage-fg tabular-nums">
+                  <span className="h-2 w-2 rounded-full bg-accent-sage/65" />
                   <span className="whitespace-nowrap">
                     参考区间 {activeSeries.ref_range_raw} {activeSeries.unit_raw}
                   </span>
@@ -449,9 +541,17 @@ export function TrendMedChart({
               aria-label={`${activeSeries.metric_name}（${activeSeries.unit_raw}）历史趋势与用药时间轴`}
             >
               <defs>
-                <linearGradient id="owncoreAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.16" />
-                  <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.01" />
+                <linearGradient id={areaGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stopColor="var(--accent-lavender)"
+                    stopOpacity="0.22"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--accent-lavender)"
+                    stopOpacity="0.01"
+                  />
                 </linearGradient>
               </defs>
 
@@ -479,7 +579,7 @@ export function TrendMedChart({
                 </g>
               ))}
 
-              {/* Unit label at top-left of Y axis (left-aligned to avoid left-edge clipping on 390px mobile) */}
+              {/* Unit label at top-left of Y axis (left-aligned x=4 to avoid left-edge clipping on 390px mobile) */}
               <text
                 x={4}
                 y={12}
@@ -491,7 +591,7 @@ export function TrendMedChart({
                 {activeSeries.unit_raw}
               </text>
 
-              {/* Shaded reference range band (clean & unobstructed, label moved to header strip) */}
+              {/* Soft sage reference range band */}
               {geometry.refBand && (
                 <g>
                   <rect
@@ -502,6 +602,7 @@ export function TrendMedChart({
                       2,
                       geometry.refBand.yBottom - geometry.refBand.yTop,
                     )}
+                    rx={4}
                     fill="var(--chart-ref-fill)"
                   />
                   <line
@@ -525,7 +626,7 @@ export function TrendMedChart({
                 </g>
               )}
 
-              {/* Medication plan start / stop vertical dashed guidelines + crisp top anchor */}
+              {/* Warm coral medication plan start / stop vertical dashed guidelines + top diamond anchor */}
               {geometry.planEvents.map((ev) => {
                 const isStart = ev.marker.event_type === 'plan_started';
                 const isSelected =
@@ -536,27 +637,34 @@ export function TrendMedChart({
                   <g
                     key={ev.marker.id}
                     className="cursor-pointer"
-                    onClick={() => setSelection({ kind: 'marker', marker: ev.marker })}
+                    onClick={() =>
+                      setSelection({ kind: 'marker', marker: ev.marker })
+                    }
                   >
                     <line
                       x1={ev.x}
                       y1={layout.padTop - 4}
                       x2={ev.x}
                       y2={layout.plotBottom}
-                      stroke={isStart ? 'var(--primary)' : 'var(--muted-foreground)'}
-                      strokeWidth={isSelected ? '2' : '1.3'}
+                      stroke={
+                        isStart ? 'var(--accent-coral)' : 'var(--nodata-fg)'
+                      }
+                      strokeWidth={isSelected ? '2.2' : '1.4'}
                       strokeDasharray="4 3"
-                      opacity={isSelected ? '1' : '0.8'}
+                      opacity={isSelected ? '1' : '0.88'}
                     />
                     <rect
-                      x={ev.x - 4}
-                      y={layout.padTop - 8}
-                      width={8}
-                      height={8}
+                      x={ev.x - 4.2}
+                      y={layout.padTop - 8.2}
+                      width={8.4}
+                      height={8.4}
+                      rx={1.5}
                       transform={`rotate(45 ${ev.x} ${layout.padTop - 4})`}
-                      fill={isStart ? 'var(--primary)' : 'var(--muted-foreground)'}
+                      fill={
+                        isStart ? 'var(--accent-coral)' : 'var(--nodata-fg)'
+                      }
                       stroke="var(--card)"
-                      strokeWidth="1.2"
+                      strokeWidth="1.4"
                     />
                     <rect
                       x={ev.x - 10}
@@ -569,16 +677,16 @@ export function TrendMedChart({
                 );
               })}
 
-              {/* Area fill + Trend stroke */}
+              {/* Soft Lavender Area Fill + Smooth Monotone Trend Stroke */}
               {geometry.areaPath && (
-                <path d={geometry.areaPath} fill="url(#owncoreAreaGrad)" />
+                <path d={geometry.areaPath} fill={`url(#${areaGradId})`} />
               )}
               {geometry.linePath && (
                 <path
                   d={geometry.linePath}
                   fill="none"
-                  stroke="var(--primary)"
-                  strokeWidth="2"
+                  stroke="var(--accent-lavender)"
+                  strokeWidth="2.4"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -590,12 +698,17 @@ export function TrendMedChart({
                 const isSelected =
                   selection?.kind === 'point' &&
                   selection.point.observation_id === pt.point.observation_id;
+                const ptColor = abnormal
+                  ? 'var(--destructive)'
+                  : 'var(--accent-lavender)';
 
                 return (
                   <g
                     key={pt.point.observation_id}
                     className="cursor-pointer"
-                    onClick={() => setSelection({ kind: 'point', point: pt.point })}
+                    onClick={() =>
+                      setSelection({ kind: 'point', point: pt.point })
+                    }
                     onMouseEnter={() =>
                       setSelection({ kind: 'point', point: pt.point })
                     }
@@ -604,20 +717,20 @@ export function TrendMedChart({
                       <circle
                         cx={pt.x}
                         cy={pt.y}
-                        r={10}
-                        fill={abnormal ? 'var(--destructive)' : 'var(--primary)'}
-                        opacity="0.16"
+                        r={11}
+                        fill={ptColor}
+                        opacity="0.18"
                       />
                     )}
                     <circle
                       cx={pt.x}
                       cy={pt.y}
-                      r={isSelected ? 5.5 : 4.2}
+                      r={isSelected ? 5.6 : 4.3}
                       fill="var(--card)"
-                      stroke={abnormal ? 'var(--destructive)' : 'var(--primary)'}
-                      strokeWidth={abnormal ? '2.4' : '2'}
+                      stroke={ptColor}
+                      strokeWidth={abnormal ? '2.5' : '2.2'}
                     />
-                    {/* Larger invisible touch target for Android mobile H5 */}
+                    {/* Generous invisible touch target for Android mobile H5 */}
                     <circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
                   </g>
                 );
@@ -660,33 +773,35 @@ export function TrendMedChart({
                   <g
                     key={ev.marker.id}
                     className="cursor-pointer"
-                    onClick={() => setSelection({ kind: 'marker', marker: ev.marker })}
+                    onClick={() =>
+                      setSelection({ kind: 'marker', marker: ev.marker })
+                    }
                   >
                     {isSelected && (
                       <circle
                         cx={ev.x}
                         cy={layout.adherenceY}
-                        r={9}
-                        fill="var(--primary)"
-                        opacity="0.15"
+                        r={9.5}
+                        fill="var(--accent-coral)"
+                        opacity="0.2"
                       />
                     )}
                     {type === 'dose_taken' && (
                       <circle
                         cx={ev.x}
                         cy={layout.adherenceY}
-                        r={4}
-                        fill="var(--primary)"
+                        r={4.2}
+                        fill="var(--accent-coral)"
                       />
                     )}
                     {type === 'dose_backfilled' && (
                       <circle
                         cx={ev.x}
                         cy={layout.adherenceY}
-                        r={4}
+                        r={4.2}
                         fill="var(--card)"
-                        stroke="var(--primary)"
-                        strokeWidth="1.8"
+                        stroke="var(--accent-coral)"
+                        strokeWidth="1.9"
                       />
                     )}
                     {type === 'dose_skipped' && (
@@ -695,6 +810,7 @@ export function TrendMedChart({
                         y={layout.adherenceY - 3.6}
                         width={7.2}
                         height={7.2}
+                        rx={1}
                         transform={`rotate(45 ${ev.x} ${layout.adherenceY})`}
                         fill="var(--warning-surface)"
                         stroke="var(--warning)"
@@ -707,7 +823,7 @@ export function TrendMedChart({
                         cy={layout.adherenceY}
                         r={3.5}
                         fill="var(--nodata-fg)"
-                        opacity="0.7"
+                        opacity="0.72"
                       />
                     )}
                     <circle
@@ -744,9 +860,9 @@ export function TrendMedChart({
           </div>
 
           {/* Crisp Legend Row */}
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border-2 border-primary bg-card" />
+              <span className="h-2.5 w-2.5 rounded-full border-2 border-accent-lavender bg-card" />
               <span>常规读数</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -754,15 +870,15 @@ export function TrendMedChart({
               <span>报告标注异常</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-3 w-0 border-l border-dashed border-primary" />
+              <span className="inline-block h-3 w-0 border-l-[1.5px] border-dashed border-accent-coral" />
               <span>起用/停用用药</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-primary" />
+              <span className="h-2 w-2 rounded-full bg-accent-coral" />
               <span>已用</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full border border-primary bg-card" />
+              <span className="h-2 w-2 rounded-full border-[1.5px] border-accent-coral bg-card" />
               <span>补记</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -770,20 +886,25 @@ export function TrendMedChart({
               <span>跳过</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-nodata-fg/70" />
+              <span className="h-2 w-2 rounded-full bg-nodata-fg/75" />
               <span>未知（未打卡）</span>
             </span>
           </div>
 
           {/* Interactive Point / Marker Inspector */}
           {selection && (
-            <div className="mt-3 rounded-xl border border-border bg-surface-subtle/50 p-3.5">
+            <InnerCard className="mt-3.5 border-border/80 bg-surface-subtle/55 p-4 shadow-none dark:bg-surface-subtle/60">
               {selection.kind === 'point' ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-lg font-semibold tracking-tight text-foreground tabular-nums">
-                        {selection.point.value_raw} {selection.point.unit_raw}
+                      <span className="flex items-baseline gap-1 text-foreground tabular-nums">
+                        <span className="text-2xl font-light tracking-[-0.03em]">
+                          {selection.point.value_raw}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {selection.point.unit_raw}
+                        </span>
                       </span>
                       {isAbnormalFlag(selection.point.abnormal_flag) ? (
                         <StatusPill
@@ -793,7 +914,7 @@ export function TrendMedChart({
                         />
                       ) : selection.point.abnormal_flag === 'normal' ? (
                         <StatusPill
-                          tone="teal"
+                          tone="sage"
                           icon={CheckCircle2}
                           label={abnormalFlagLabel(selection.point.abnormal_flag)}
                         />
@@ -804,7 +925,7 @@ export function TrendMedChart({
                           label={abnormalFlagLabel(selection.point.abnormal_flag)}
                         />
                       )}
-                      <span className="rounded border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground">
+                      <span className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
                         {contextTagLabel(selection.point.context_tag)}
                       </span>
                     </div>
@@ -819,7 +940,7 @@ export function TrendMedChart({
                   </div>
 
                   {nearbyMarkers.length > 0 && (
-                    <div className="shrink-0 space-y-1 border-t border-border pt-2 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
+                    <div className="shrink-0 space-y-1.5 border-t border-border pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
                       <p className="text-[11px] font-medium text-muted-foreground">
                         前后 7 日关联用药事件
                       </p>
@@ -829,10 +950,11 @@ export function TrendMedChart({
                             key={m.id}
                             className="flex items-center gap-1.5 text-[11px] text-foreground tabular-nums"
                           >
-                            <Pill className="h-3 w-3 shrink-0 text-primary stroke-[1.75]" />
+                            <Pill className="h-3 w-3 shrink-0 text-accent-coral stroke-[1.6]" />
                             <span className="font-medium">{m.medication_name}</span>
                             <span className="text-muted-foreground">
-                              {markerTypeLabel(m.event_type)} ({formatShortDate(m.occurred_at)})
+                              {markerTypeLabel(m.event_type)} (
+                              {formatShortDate(m.occurred_at)})
                             </span>
                           </p>
                         ))}
@@ -851,7 +973,7 @@ export function TrendMedChart({
                             : selection.marker.event_type === 'dose_unknown' ||
                                 selection.marker.event_type === 'plan_stopped'
                               ? 'no_data'
-                              : 'teal'
+                              : 'coral'
                         }
                         icon={
                           selection.marker.event_type === 'dose_skipped'
@@ -866,7 +988,7 @@ export function TrendMedChart({
                         {selection.marker.medication_name}
                       </span>
                       {selection.marker.dose_label && (
-                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        <span className="rounded-full bg-card px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
                           {selection.marker.dose_label}
                         </span>
                       )}
@@ -878,12 +1000,15 @@ export function TrendMedChart({
                   </div>
                 </div>
               )}
-            </div>
+            </InnerCard>
           )}
 
           {/* Mandatory clinical disclaimer */}
-          <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 stroke-[1.5]" aria-hidden="true" />
+          <p className="mt-3 flex items-start gap-1.5 px-1 text-[11px] leading-relaxed text-muted-foreground">
+            <Info
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 stroke-[1.5]"
+              aria-hidden="true"
+            />
             <span>
               仅展示历史指标与用药时间关联，不同单位/设备分轨呈现，不自动建议调整剂量。
             </span>

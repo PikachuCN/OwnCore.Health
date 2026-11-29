@@ -10,26 +10,25 @@ import {
   Pill,
   Search,
   Stethoscope,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  AmbientCard,
   Button,
   Card,
   EmptyState,
   FieldLabel,
   INPUT_CLASS,
   InlineAlert,
+  InnerCard,
   Modal,
   OfflineBanner,
   SectionHeader,
   StatusPill,
   ThreeDateStrip,
 } from '@/components/ui';
-import {
-  ApiError,
-  getPersonTimeline,
-  updateEncounter,
-} from '@/lib/api';
+import { ApiError, getPersonTimeline, updateEncounter } from '@/lib/api';
 import { getPersonRole } from '@/lib/auth';
 import {
   BODY_REGION_OPTIONS,
@@ -72,6 +71,22 @@ function iconForTimelineType(type: TimelineItemType) {
       return CalendarClock;
     default:
       return FileText;
+  }
+}
+
+function iconSurfaceForTimelineType(type: TimelineItemType): string {
+  switch (type) {
+    case 'encounter':
+      return 'border-accent-lavender-border bg-accent-lavender-soft text-accent-lavender-fg';
+    case 'observation':
+      return 'border-accent-coral-border bg-accent-coral-soft text-accent-coral-fg';
+    case 'medication_plan':
+    case 'dose_event':
+      return 'border-accent-blush-border bg-accent-blush-soft text-accent-blush-fg';
+    case 'follow_up':
+      return 'border-warning-border bg-warning-surface text-warning';
+    default:
+      return 'border-border bg-surface-subtle text-muted-foreground';
   }
 }
 
@@ -160,7 +175,9 @@ export function TimelineSourcePage({
   }, [allItems, keyword]);
 
   const nextCursor =
-    loadedCursor !== null ? loadedCursor : (timelineQuery.data?.next_cursor ?? null);
+    loadedCursor !== null
+      ? loadedCursor
+      : (timelineQuery.data?.next_cursor ?? null);
 
   async function handleLoadMore() {
     if (!nextCursor || loadingMore) return;
@@ -226,33 +243,42 @@ export function TimelineSourcePage({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {feedback && <InlineAlert tone={feedback.tone} message={feedback.text} />}
 
-      <Card className="p-4 sm:p-5">
+      {/* Header & Pill Filter Bar */}
+      <Card className="p-5 sm:p-6">
         <SectionHeader
           title="统一健康时间线与原件溯源"
-          subtitle="每条记录区分事件发生日、检测/采样日与资料整理日；带原件锚点的记录可随时鉴权回看原件。"
+          subtitle="清晰区分事件发生日、检测/采样日与资料整理日；带原件锚点的记录可随时鉴权回看原件。"
+          action={
+            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs font-medium text-muted-foreground whitespace-nowrap tabular-nums">
+              共 {filteredItems.length} 条记录
+            </span>
+          }
         />
 
         {/* Filter Bar */}
         <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-1.5">
-            {TYPE_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setTypeFilter(f.id)}
-                className={cn(
-                  'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
-                  typeFilter === f.id
-                    ? 'border-primary/40 bg-accent text-accent-foreground'
-                    : 'border-border bg-surface-subtle/50 text-muted-foreground hover:bg-surface-subtle hover:text-foreground',
-                )}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
+            {TYPE_FILTERS.map((f) => {
+              const active = typeFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setTypeFilter(f.id)}
+                  className={cn(
+                    'shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors',
+                    active
+                      ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                      : 'border-border bg-surface-subtle text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -260,7 +286,7 @@ export function TimelineSourcePage({
               aria-label="按身体部位筛选"
               value={regionFilter}
               onChange={(e) => setRegionFilter(e.target.value)}
-              className="h-9 shrink-0 whitespace-nowrap rounded-lg border border-input bg-card px-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+              className="h-9 shrink-0 whitespace-nowrap rounded-full border border-input bg-card px-3.5 text-xs font-medium text-foreground transition-colors focus:border-accent-lavender focus:outline-none"
             >
               <option value="">全部身体分区</option>
               {BODY_REGION_OPTIONS.map((r) => (
@@ -271,14 +297,24 @@ export function TimelineSourcePage({
             </select>
 
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground stroke-[1.6]" />
               <input
                 type="search"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="筛选标题、摘要或文件名"
-                className="h-9 w-full rounded-lg border border-input bg-card pr-3 pl-8 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none sm:w-52"
+                className="h-9 w-full rounded-full border border-input bg-card pr-8 pl-8.5 text-xs text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-accent-lavender focus:outline-none sm:w-56"
               />
+              {keyword && (
+                <button
+                  type="button"
+                  onClick={() => setKeyword('')}
+                  aria-label="清空搜索关键词"
+                  className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -290,7 +326,7 @@ export function TimelineSourcePage({
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-28 animate-pulse rounded-xl border border-border bg-card"
+              className="h-32 animate-pulse rounded-[22px] border border-border bg-card"
             />
           ))}
         </div>
@@ -313,72 +349,95 @@ export function TimelineSourcePage({
           />
         )
       ) : filteredItems.length === 0 ? (
-        <Card className="p-5">
-          <EmptyState
-            icon={FileText}
-            title="暂无符合条件的时间线记录"
-            description="尝试切换筛选条件，或前往「录入与核对」上传资料、记录指标或打卡用药。"
-          />
-        </Card>
+        <AmbientCard tone="lavender">
+          <InnerCard className="p-2">
+            <EmptyState
+              className="border-0 bg-transparent"
+              icon={FileText}
+              title="暂无符合条件的时间线记录"
+              description="尝试切换筛选条件，或前往「录入与核对」上传资料、滑动记数值或一键打卡用药。"
+            />
+          </InnerCard>
+        </AmbientCard>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {filteredItems.map((item) => {
             const Icon = iconForTimelineType(item.item_type);
             const hasAttachment = Boolean(item.attachment_id);
 
             return (
-              <Card key={`${item.item_type}:${item.id}`} className="p-4 sm:p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <StatusPill
-                        tone="neutral"
-                        icon={Icon}
-                        label={timelineTypeLabel(item.item_type)}
-                      />
-                      {item.body_region && (
-                        <span className="rounded-md border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                          {bodyRegionLabel(item.body_region)}
-                        </span>
+              <Card
+                key={`${item.item_type}:${item.id}`}
+                className="p-4 transition-shadow hover:shadow-[0_12px_32px_-14px_rgba(28,25,42,0.1)] sm:p-5"
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                    {/* Soft Pastel Category Icon Badge */}
+                    <div
+                      className={cn(
+                        'hidden h-10 w-10 shrink-0 items-center justify-center rounded-2xl border sm:flex',
+                        iconSurfaceForTimelineType(item.item_type),
                       )}
-                      {item.attribution_role && (
-                        <span className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground">
-                          {attributionRoleLabel(item.attribution_role)}
-                        </span>
-                      )}
-                      <StatusPill
-                        tone={
-                          item.confirmation_status === 'confirmed'
-                            ? 'teal'
-                            : item.confirmation_status === 'pending_review'
-                              ? 'warning'
-                              : 'no_data'
-                        }
-                        icon={
-                          item.confirmation_status === 'confirmed'
-                            ? CheckCircle2
-                            : Clock
-                        }
-                        label={confirmationStatusLabel(item.confirmation_status)}
-                      />
+                      aria-hidden="true"
+                    >
+                      <Icon className="h-4.5 w-4.5 stroke-[1.6]" />
                     </div>
 
-                    <h3 className="text-sm font-semibold text-foreground sm:text-[15px]">
-                      {item.title}
-                    </h3>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusPill
+                          className="shrink-0"
+                          tone="neutral"
+                          icon={Icon}
+                          label={timelineTypeLabel(item.item_type)}
+                        />
+                        {item.body_region && (
+                          <span className="shrink-0 rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                            {bodyRegionLabel(item.body_region)}
+                          </span>
+                        )}
+                        {item.attribution_role && (
+                          <span className="shrink-0 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground whitespace-nowrap">
+                            {attributionRoleLabel(item.attribution_role)}
+                          </span>
+                        )}
+                        <StatusPill
+                          className="shrink-0"
+                          tone={
+                            item.confirmation_status === 'confirmed'
+                              ? 'sage'
+                              : item.confirmation_status === 'pending_review'
+                                ? 'warning'
+                                : 'no_data'
+                          }
+                          icon={
+                            item.confirmation_status === 'confirmed'
+                              ? CheckCircle2
+                              : Clock
+                          }
+                          label={confirmationStatusLabel(
+                            item.confirmation_status,
+                          )}
+                        />
+                      </div>
 
-                    {item.summary && (
-                      <p className="text-xs leading-relaxed text-foreground/90">
-                        {item.summary}
-                      </p>
-                    )}
+                      <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
+                        {item.title}
+                      </h3>
 
-                    <ThreeDateStrip
-                      occurredAt={item.occurred_at}
-                      sampledAt={item.sampled_at}
-                      sampledTz={item.sampled_tz}
-                      recordedAt={item.recorded_at}
-                    />
+                      {item.summary && (
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          {item.summary}
+                        </p>
+                      )}
+
+                      <ThreeDateStrip
+                        occurredAt={item.occurred_at}
+                        sampledAt={item.sampled_at}
+                        sampledTz={item.sampled_tz}
+                        recordedAt={item.recorded_at}
+                      />
+                    </div>
                   </div>
 
                   {/* Right Actions */}
@@ -387,6 +446,7 @@ export function TimelineSourcePage({
                       <Button
                         variant="outline"
                         size="sm"
+                        className="whitespace-nowrap shrink-0"
                         onClick={() =>
                           onOpenSource({
                             personId: person.id,
@@ -401,7 +461,7 @@ export function TimelineSourcePage({
                           })
                         }
                       >
-                        <Eye className="h-3.5 w-3.5 text-primary" />
+                        <Eye className="h-3.5 w-3.5 text-accent-lavender-fg stroke-[1.6]" />
                         <span>查看原件</span>
                       </Button>
                     )}
@@ -410,9 +470,10 @@ export function TimelineSourcePage({
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="whitespace-nowrap shrink-0"
                         onClick={() => openEditModal(item)}
                       >
-                        <Edit3 className="h-3.5 w-3.5" />
+                        <Edit3 className="h-3.5 w-3.5 stroke-[1.6]" />
                         <span>修订</span>
                       </Button>
                     )}
@@ -426,6 +487,7 @@ export function TimelineSourcePage({
             <div className="flex justify-center pt-2">
               <Button
                 variant="outline"
+                size="md"
                 onClick={handleLoadMore}
                 disabled={loadingMore}
               >
@@ -458,14 +520,14 @@ export function TimelineSourcePage({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <FieldLabel htmlFor="edit-enc-type">记录类型</FieldLabel>
               <select
                 id="edit-enc-type"
                 value={editType}
                 onChange={(e) => setEditType(e.target.value)}
-                className={INPUT_CLASS}
+                className={cn(INPUT_CLASS, 'whitespace-nowrap shrink-0')}
               >
                 {ENCOUNTER_TYPE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -480,7 +542,7 @@ export function TimelineSourcePage({
                 id="edit-enc-region"
                 value={editRegion}
                 onChange={(e) => setEditRegion(e.target.value)}
-                className={INPUT_CLASS}
+                className={cn(INPUT_CLASS, 'whitespace-nowrap shrink-0')}
               >
                 {BODY_REGION_OPTIONS.map((r) => (
                   <option key={r.code} value={r.code}>
@@ -517,7 +579,9 @@ export function TimelineSourcePage({
           </div>
 
           <div>
-            <FieldLabel htmlFor="edit-enc-reason">修订原因（记入版本史）</FieldLabel>
+            <FieldLabel htmlFor="edit-enc-reason">
+              修订原因（记入版本史）
+            </FieldLabel>
             <input
               id="edit-enc-reason"
               type="text"
@@ -537,7 +601,9 @@ export function TimelineSourcePage({
               variant="primary"
               disabled={updateEncounterMutation.isPending}
             >
-              {updateEncounterMutation.isPending ? '保存修订...' : '保存并归档前版'}
+              {updateEncounterMutation.isPending
+                ? '保存修订...'
+                : '保存并归档前版'}
             </Button>
           </div>
         </form>

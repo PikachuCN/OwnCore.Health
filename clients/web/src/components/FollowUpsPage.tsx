@@ -4,23 +4,27 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Eye,
   Link2,
   Plus,
   Stethoscope,
   UserRound,
   XCircle,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  AmbientCard,
   Button,
   Card,
   EmptyState,
   FieldLabel,
   INPUT_CLASS,
   InlineAlert,
+  InnerCard,
   Modal,
   OfflineBanner,
   SectionHeader,
+  SegmentedTabs,
   StatusPill,
 } from '@/components/ui';
 import {
@@ -44,12 +48,51 @@ import type {
   FollowUp,
   FollowUpDateSource,
   PersonWithGrant,
+  SourceViewerTarget,
 } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 type FollowUpFilter = 'all' | 'open' | 'completed' | 'cancelled';
+type QuickDuePreset = '1w' | '1m' | '3m' | 'custom';
 
-export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
+function computeOffsetDateStr(preset: Exclude<QuickDuePreset, 'custom'>): string {
+  const d = new Date();
+  if (preset === '1w') {
+    d.setDate(d.getDate() + 7);
+  } else if (preset === '1m') {
+    d.setMonth(d.getMonth() + 1);
+  } else {
+    d.setMonth(d.getMonth() + 3);
+  }
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+const DATE_SOURCE_PILLS: readonly {
+  value: FollowUpDateSource;
+  label: string;
+}[] = [
+  { value: 'doctor_explicit', label: '医生明确意见' },
+  { value: 'user_set', label: '本人设置' },
+  { value: 'inferred_pending', label: '推测待确认' },
+];
+
+const QUICK_DUE_PILLS: readonly { id: QuickDuePreset; label: string }[] = [
+  { id: '1w', label: '1周后' },
+  { id: '1m', label: '1个月后' },
+  { id: '3m', label: '3个月后' },
+  { id: 'custom', label: '自定义' },
+];
+
+export function FollowUpsPage({
+  person,
+  onOpenSource,
+}: {
+  person: PersonWithGrant;
+  onOpenSource?: (target: SourceViewerTarget) => void;
+}) {
   const queryClient = useQueryClient();
   const role = getPersonRole(person);
   const canManage = canManagePerson(role);
@@ -63,12 +106,20 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
     text: string;
   } | null>(null);
 
-  // Create form state
+  // Create form state with quick due-date pills
   const [title, setTitle] = useState('');
-  const [dueDate, setDueDate] = useState('');
+  const [duePreset, setDuePreset] = useState<QuickDuePreset>('1m');
+  const [dueDate, setDueDate] = useState(() => computeOffsetDateStr('1m'));
   const [dateSource, setDateSource] = useState<FollowUpDateSource>('user_set');
   const [bodyRegion, setBodyRegion] = useState('metabolic');
   const [description, setDescription] = useState('');
+
+  useEffect(() => {
+    setCreateOpen(false);
+    setCompleteTarget(null);
+    setSelectedEncounterId('');
+    setFeedback(null);
+  }, [person.id]);
 
   const followUpsQuery = useQuery({
     queryKey: ['person', person.id, 'follow-ups'],
@@ -82,6 +133,21 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
   });
 
   const items = followUpsQuery.data?.items ?? [];
+
+  const counts = useMemo(
+    () => ({
+      all: items.length,
+      open: items.filter(
+        (i) =>
+          i.status === 'pending' ||
+          i.status === 'due' ||
+          i.status === 'overdue',
+      ).length,
+      completed: items.filter((i) => i.status === 'completed').length,
+      cancelled: items.filter((i) => i.status === 'cancelled').length,
+    }),
+    [items],
+  );
 
   const filteredItems = useMemo(() => {
     switch (filter) {
@@ -119,7 +185,8 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
       void queryClient.invalidateQueries({ queryKey: ['person', person.id] });
       setCreateOpen(false);
       setTitle('');
-      setDueDate('');
+      setDuePreset('1m');
+      setDueDate(computeOffsetDateStr('1m'));
       setDescription('');
       setFeedback({
         tone: 'success',
@@ -156,6 +223,19 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
     },
   });
 
+  function handleQuickDueSelect(next: QuickDuePreset) {
+    setDuePreset(next);
+    if (next !== 'custom') {
+      setDueDate(computeOffsetDateStr(next));
+    }
+  }
+
+  function openCreateModal() {
+    setDuePreset('1m');
+    setDueDate(computeOffsetDateStr('1m'));
+    setCreateOpen(true);
+  }
+
   function handleCreateSubmit(e: FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
@@ -176,10 +256,11 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {feedback && <InlineAlert tone={feedback.tone} message={feedback.text} />}
 
-      <Card className="p-4 sm:p-5">
+      {/* Header + Segmented Status Tabs */}
+      <Card className="p-5 sm:p-6">
         <SectionHeader
           title="复查与随访管理"
           subtitle="严格区分医生明确意见、本人设置与推测待确认日期；完成复查时可闭环关联新检查/就诊记录。"
@@ -188,58 +269,39 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
               <Button
                 variant="primary"
                 size="md"
-                onClick={() => setCreateOpen(true)}
+                onClick={openCreateModal}
+                className="whitespace-nowrap shrink-0"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4 stroke-[1.75]" />
                 <span>新增复查事项</span>
               </Button>
             )
           }
         />
 
-        {/* Filter Tabs */}
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: 'all', label: `全部 (${items.length})` },
-              {
-                id: 'open',
-                label: `待办与到期 (${items.filter((i) => i.status === 'pending' || i.status === 'due' || i.status === 'overdue').length})`,
-              },
-              {
-                id: 'completed',
-                label: `已完成 (${items.filter((i) => i.status === 'completed').length})`,
-              },
-              {
-                id: 'cancelled',
-                label: `已取消 (${items.filter((i) => i.status === 'cancelled').length})`,
-              },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilter(tab.id)}
-              className={cn(
-                'rounded-lg border px-3 py-1.5 text-xs font-medium tabular-nums transition-colors',
-                filter === tab.id
-                  ? 'border-primary/40 bg-accent text-accent-foreground'
-                  : 'border-border bg-surface-subtle/50 text-muted-foreground hover:bg-surface-subtle hover:text-foreground',
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="mt-4 overflow-x-auto no-scrollbar pb-0.5">
+          <SegmentedTabs<FollowUpFilter>
+            ariaLabel="按复查状态筛选"
+            size="sm"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: '全部', badge: counts.all },
+              { value: 'open', label: '待办与到期', badge: counts.open },
+              { value: 'completed', label: '已完成', badge: counts.completed },
+              { value: 'cancelled', label: '已取消', badge: counts.cancelled },
+            ]}
+          />
         </div>
       </Card>
 
-      {/* List */}
+      {/* Follow-Ups List */}
       {followUpsQuery.isPending ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (
             <div
               key={i}
-              className="h-28 animate-pulse rounded-xl border border-border bg-card"
+              className="h-32 animate-pulse rounded-[22px] border border-border bg-card"
             />
           ))}
         </div>
@@ -262,33 +324,53 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
           />
         )
       ) : filteredItems.length === 0 ? (
-        <Card className="p-5">
-          <EmptyState
-            icon={CalendarClock}
-            title="当前筛选下暂无复查事项"
-            description="您可以点击右上角「新增复查事项」登记医嘱复查或个人复检计划。"
-          />
-        </Card>
+        <AmbientCard tone="peach">
+          <InnerCard className="p-2">
+            <EmptyState
+              className="border-0 bg-transparent"
+              icon={CalendarClock}
+              title="当前筛选下暂无复查事项"
+              description="您可以点击右上角「新增复查事项」登记医嘱复查或个人复检计划。"
+              action={
+                canManage ? (
+                  <Button variant="primary" size="md" onClick={openCreateModal}>
+                    <Plus className="h-4 w-4 stroke-[1.75]" />
+                    <span>新增复查事项</span>
+                  </Button>
+                ) : undefined
+              }
+            />
+          </InnerCard>
+        </AmbientCard>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {filteredItems.map((fu) => {
             const isOpen =
               fu.status === 'pending' ||
               fu.status === 'due' ||
               fu.status === 'overdue';
+            const isUrgent = fu.status === 'overdue' || fu.status === 'due';
+
             return (
-              <Card key={fu.id} className="p-4 sm:p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 flex-1 space-y-2">
+              <Card
+                key={fu.id}
+                className={cn(
+                  'p-5 transition-shadow hover:shadow-[0_12px_32px_-14px_rgba(28,25,42,0.1)]',
+                  isUrgent && 'border-warning-border/80',
+                )}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1 space-y-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <StatusPill
+                        className="shrink-0"
                         tone={
                           fu.status === 'overdue'
                             ? 'abnormal'
                             : fu.status === 'due'
                               ? 'warning'
                               : fu.status === 'completed'
-                                ? 'teal'
+                                ? 'sage'
                                 : 'no_data'
                         }
                         icon={
@@ -304,9 +386,10 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
                       />
 
                       <StatusPill
+                        className="shrink-0"
                         tone={
                           fu.date_source === 'doctor_explicit'
-                            ? 'teal'
+                            ? 'lavender'
                             : fu.date_source === 'inferred_pending'
                               ? 'warning'
                               : 'neutral'
@@ -322,13 +405,13 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
                       />
 
                       {fu.body_region && (
-                        <span className="rounded-md border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        <span className="shrink-0 rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground whitespace-nowrap">
                           {bodyRegionLabel(fu.body_region)}
                         </span>
                       )}
                     </div>
 
-                    <h3 className="text-sm font-semibold text-foreground sm:text-[15px]">
+                    <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
                       {fu.title}
                     </h3>
 
@@ -339,67 +422,96 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
                     )}
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                      <span>计划复查日：{formatDate(fu.due_date)}</span>
+                      <span className="font-medium text-foreground/85">
+                        计划复查日：{formatDate(fu.due_date)}
+                      </span>
                       <span>创建/整理日：{formatDate(fu.recorded_at)}</span>
                       {fu.completed_at && (
                         <span>完成日：{formatDate(fu.completed_at)}</span>
                       )}
                       {fu.completed_encounter_id && (
-                        <span className="inline-flex items-center gap-1 text-primary">
-                          <Link2 className="h-3 w-3" />
-                          <span>已关联复查报告 ({fu.completed_encounter_id})</span>
+                        <span className="inline-flex items-center gap-1 text-accent-lavender-fg">
+                          <Link2 className="h-3 w-3 stroke-[1.6]" />
+                          <span>
+                            已关联复查报告 ({fu.completed_encounter_id})
+                          </span>
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {canManage && isOpen && (
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {fu.date_source === 'inferred_pending' &&
-                        fu.confirmation_status !== 'confirmed' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={updateMutation.isPending}
-                            onClick={() =>
-                              updateMutation.mutate({
-                                followUpId: fu.id,
-                                payload: {
-                                  confirmation_status: 'confirmed',
-                                  date_source: 'user_set',
-                                },
-                              })
-                            }
-                          >
-                            确认推测日期
-                          </Button>
-                        )}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {fu.completed_attachment_id && onOpenSource && (
                       <Button
-                        variant="primary"
+                        variant="outline"
                         size="sm"
-                        onClick={() => {
-                          setCompleteTarget(fu);
-                          setSelectedEncounterId('');
-                        }}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>标记完成并关联新报告</span>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={updateMutation.isPending}
+                        className="whitespace-nowrap shrink-0"
                         onClick={() =>
-                          updateMutation.mutate({
-                            followUpId: fu.id,
-                            payload: { status: 'cancelled' },
+                          onOpenSource({
+                            personId: person.id,
+                            attachmentId: fu.completed_attachment_id!,
+                            title: fu.title,
+                            sourceRefId: fu.source_ref_id,
+                            occurredAt: fu.completed_at ?? fu.occurred_at,
                           })
                         }
                       >
-                        取消
+                        <Eye className="h-3.5 w-3.5 text-accent-lavender-fg stroke-[1.6]" />
+                        <span>查看复查原件</span>
                       </Button>
-                    </div>
-                  )}
+                    )}
+
+                    {canManage && isOpen && (
+                      <>
+                        {fu.date_source === 'inferred_pending' &&
+                          fu.confirmation_status !== 'confirmed' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="whitespace-nowrap shrink-0"
+                              disabled={updateMutation.isPending}
+                              onClick={() =>
+                                updateMutation.mutate({
+                                  followUpId: fu.id,
+                                  payload: {
+                                    confirmation_status: 'confirmed',
+                                    date_source: 'user_set',
+                                  },
+                                })
+                              }
+                            >
+                              确认推测日期
+                            </Button>
+                          )}
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="whitespace-nowrap shrink-0"
+                          onClick={() => {
+                            setCompleteTarget(fu);
+                            setSelectedEncounterId('');
+                          }}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 stroke-[1.75]" />
+                          <span>标记完成并关联新报告</span>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="whitespace-nowrap shrink-0"
+                          disabled={updateMutation.isPending}
+                          onClick={() =>
+                            updateMutation.mutate({
+                              followUpId: fu.id,
+                              payload: { status: 'cancelled' },
+                            })
+                          }
+                        >
+                          取消
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </Card>
             );
@@ -407,7 +519,7 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
         </div>
       )}
 
-      {/* Create Follow-Up Modal */}
+      {/* Create Follow-Up Modal with Quick Due-Date Pills */}
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
@@ -430,33 +542,68 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <FieldLabel htmlFor="fu-due">计划复查日期</FieldLabel>
+          {/* Quick Due-Date Pills: 1周后 / 1个月后 / 3个月后 / 自定义 */}
+          <div className="space-y-2">
+            <FieldLabel
+              htmlFor="fu-due"
+              hint={dueDate ? `目标日期：${dueDate}` : '未设定日期'}
+            >
+              计划复查日期
+            </FieldLabel>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_DUE_PILLS.map((pill) => {
+                const active = duePreset === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => handleQuickDueSelect(pill.id)}
+                    className={cn(
+                      'min-h-[34px] rounded-full border px-3.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
+                      active
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-surface-subtle text-foreground hover:bg-muted',
+                    )}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {duePreset === 'custom' && (
               <input
                 id="fu-due"
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className={cn(INPUT_CLASS, 'tabular-nums')}
+                className={cn(INPUT_CLASS, 'mt-1.5 tabular-nums')}
               />
-            </div>
-            <div>
-              <FieldLabel htmlFor="fu-source" required>
-                日期来源属性
-              </FieldLabel>
-              <select
-                id="fu-source"
-                value={dateSource}
-                onChange={(e) =>
-                  setDateSource(e.target.value as FollowUpDateSource)
-                }
-                className={INPUT_CLASS}
-              >
-                <option value="doctor_explicit">医生明确意见</option>
-                <option value="user_set">本人设置</option>
-                <option value="inferred_pending">推测待确认</option>
-              </select>
+            )}
+          </div>
+
+          {/* Provenance Pills */}
+          <div className="space-y-2">
+            <FieldLabel required>日期来源属性</FieldLabel>
+            <div className="flex flex-wrap gap-1.5">
+              {DATE_SOURCE_PILLS.map((opt) => {
+                const active = dateSource === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setDateSource(opt.value)}
+                    className={cn(
+                      'min-h-[34px] rounded-full border px-3.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
+                      active
+                        ? 'border-accent-lavender bg-accent-lavender-soft text-accent-lavender-fg'
+                        : 'border-border bg-surface-subtle text-foreground hover:bg-muted',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -466,7 +613,7 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
               id="fu-region"
               value={bodyRegion}
               onChange={(e) => setBodyRegion(e.target.value)}
-              className={INPUT_CLASS}
+              className={cn(INPUT_CLASS, 'whitespace-nowrap shrink-0')}
             >
               {BODY_REGION_OPTIONS.map((r) => (
                 <option key={r.code} value={r.code}>
@@ -523,7 +670,7 @@ export function FollowUpsPage({ person }: { person: PersonWithGrant }) {
               id="fu-link-enc"
               value={selectedEncounterId}
               onChange={(e) => setSelectedEncounterId(e.target.value)}
-              className={INPUT_CLASS}
+              className={cn(INPUT_CLASS, 'whitespace-nowrap shrink-0')}
             >
               <option value="">暂不关联，仅标记已完成</option>
               {(encountersQuery.data?.items ?? []).map((enc) => (

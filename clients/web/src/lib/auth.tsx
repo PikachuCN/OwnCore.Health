@@ -18,6 +18,7 @@ import {
   setAuthToken,
   setUnauthorizedHandler,
 } from '@/lib/api';
+import { clearAllCaptureMemories } from '@/lib/captureMemory';
 import type { AccountSummary, GrantRole, PersonWithGrant } from '@/lib/types';
 
 const TOKEN_STORAGE_KEY = 'owncore_session_token';
@@ -112,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resetLocalSession = useCallback(() => {
     clearAuthToken();
+    clearAllCaptureMemories();
     writeStoredToken(null);
     writeStoredPersonId(null);
     setTokenState(null);
@@ -231,6 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Even if network is unavailable, clear client state and query cache immediately
     } finally {
+      clearAllCaptureMemories();
       setSessionError(null);
       resetLocalSession();
     }
