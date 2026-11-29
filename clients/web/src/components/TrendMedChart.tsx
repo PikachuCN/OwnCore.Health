@@ -8,7 +8,7 @@ import {
   Pill,
   Slash,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, EmptyState, SectionHeader, StatusPill } from '@/components/ui';
 import {
   abnormalFlagLabel,
@@ -25,14 +25,47 @@ type Selection =
   | { kind: 'point'; point: MetricPoint }
   | { kind: 'marker'; marker: MedicationMarker };
 
-const VIEW_W = 720;
-const VIEW_H = 296;
-const PAD_LEFT = 54;
-const PAD_RIGHT = 24;
-const PAD_TOP = 38;
-const PLOT_BOTTOM = 216;
-const ADHERENCE_Y = 248;
-const AXIS_Y = 276;
+interface ChartLayout {
+  viewW: number;
+  viewH: number;
+  padLeft: number;
+  padRight: number;
+  padTop: number;
+  plotBottom: number;
+  adherenceY: number;
+  axisY: number;
+  xTickCount: number;
+  fontSize: number;
+}
+
+function computeChartLayout(containerWidth: number): ChartLayout {
+  if (containerWidth > 0 && containerWidth < 520) {
+    return {
+      viewW: 360,
+      viewH: 244,
+      padLeft: 44,
+      padRight: 18,
+      padTop: 22,
+      plotBottom: 174,
+      adherenceY: 202,
+      axisY: 228,
+      xTickCount: 3,
+      fontSize: 10.5,
+    };
+  }
+  return {
+    viewW: 720,
+    viewH: 278,
+    padLeft: 54,
+    padRight: 24,
+    padTop: 24,
+    plotBottom: 198,
+    adherenceY: 230,
+    axisY: 258,
+    xTickCount: 4,
+    fontSize: 10.5,
+  };
+}
 
 function isAbnormalFlag(flag: MetricPoint['abnormal_flag']): boolean {
   return (
@@ -72,6 +105,27 @@ export function TrendMedChart({
 }) {
   const [activeKey, setActiveKey] = useState<string>('');
   const [selection, setSelection] = useState<Selection | null>(null);
+  const chartBoxRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(720);
+
+  useEffect(() => {
+    const el = chartBoxRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setContainerWidth(Math.round(w));
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [seriesList.length]);
+
+  const layout = useMemo(
+    () => computeChartLayout(containerWidth),
+    [containerWidth],
+  );
 
   const activeSeries = useMemo(() => {
     if (seriesList.length === 0) return null;
@@ -184,20 +238,20 @@ export function TrendMedChart({
       maxVal += pad;
     }
 
-    const plotW = VIEW_W - PAD_LEFT - PAD_RIGHT;
-    const plotH = PLOT_BOTTOM - PAD_TOP;
+    const plotW = layout.viewW - layout.padLeft - layout.padRight;
+    const plotH = layout.plotBottom - layout.padTop;
 
     const xOf = (ts: number) =>
-      PAD_LEFT + ((ts - minTs) / (maxTs - minTs)) * plotW;
+      layout.padLeft + ((ts - minTs) / (maxTs - minTs)) * plotW;
     const yOf = (val: number) =>
-      PLOT_BOTTOM - ((val - minVal) / (maxVal - minVal)) * plotH;
+      layout.plotBottom - ((val - minVal) / (maxVal - minVal)) * plotH;
 
     const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
       const val = minVal + (maxVal - minVal) * t;
       return { val, y: yOf(val) };
     });
 
-    const xTickCount = 4;
+    const xTickCount = layout.xTickCount;
     const xTicks = Array.from({ length: xTickCount + 1 }, (_, i) => {
       const ts = minTs + ((maxTs - minTs) * i) / xTickCount;
       return {
@@ -219,7 +273,7 @@ export function TrendMedChart({
 
     const areaPath =
       plottedPoints.length > 1
-        ? `${linePath} L ${plottedPoints[plottedPoints.length - 1]!.x.toFixed(1)} ${PLOT_BOTTOM} L ${plottedPoints[0]!.x.toFixed(1)} ${PLOT_BOTTOM} Z`
+        ? `${linePath} L ${plottedPoints[plottedPoints.length - 1]!.x.toFixed(1)} ${layout.plotBottom} L ${plottedPoints[0]!.x.toFixed(1)} ${layout.plotBottom} Z`
         : '';
 
     const planEvents = alignedMarkers
@@ -250,12 +304,12 @@ export function TrendMedChart({
       doseEvents,
       refBand: refRange
         ? {
-            yTop: Math.max(PAD_TOP, yOf(refRange.high)),
-            yBottom: Math.min(PLOT_BOTTOM, yOf(refRange.low)),
+            yTop: Math.max(layout.padTop, yOf(refRange.high)),
+            yBottom: Math.min(layout.plotBottom, yOf(refRange.low)),
           }
         : null,
     };
-  }, [numericPoints, alignedMarkers, refRange]);
+  }, [numericPoints, alignedMarkers, refRange, layout]);
 
   const nearbyMarkers = useMemo(() => {
     if (!selection || selection.kind !== 'point') return [];
@@ -337,9 +391,59 @@ export function TrendMedChart({
       {/* Main SVG chart */}
       {activeSeries && geometry && (
         <div className="mt-4">
-          <div className="overflow-hidden rounded-xl border border-border bg-surface-subtle/35 p-2 sm:p-3">
+          <div
+            ref={chartBoxRef}
+            className="overflow-hidden rounded-xl border border-border bg-surface-subtle/35 p-2.5 sm:p-3.5"
+          >
+            {/* Clean HTML header strip above SVG: reference range + clickable medication plan milestones (zero overlap on mobile or desktop!) */}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {geometry.planEvents.map((ev) => {
+                  const isStart = ev.marker.event_type === 'plan_started';
+                  const isSelected =
+                    selection?.kind === 'marker' &&
+                    selection.marker.id === ev.marker.id;
+                  return (
+                    <button
+                      key={ev.marker.id}
+                      type="button"
+                      onClick={() =>
+                        setSelection({ kind: 'marker', marker: ev.marker })
+                      }
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors',
+                        isSelected
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : isStart
+                            ? 'border-accent-border bg-accent text-accent-foreground hover:border-primary/60'
+                            : 'border-border bg-nodata-bg text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      <Pill className="h-3 w-3 shrink-0 stroke-[1.75]" />
+                      <span className="whitespace-nowrap">
+                        {isStart ? '起用' : '停用'} {ev.marker.medication_name}
+                        {ev.marker.dose_label ? ` ${ev.marker.dose_label}` : ''}
+                      </span>
+                      <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                        {formatShortDate(ev.marker.occurred_at)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeSeries.ref_range_raw && (
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-accent-border/70 bg-accent/60 px-2 py-0.5 text-[11px] font-medium text-accent-foreground tabular-nums">
+                  <span className="h-2 w-2 rounded-xs border border-primary/50 bg-primary/15" />
+                  <span className="whitespace-nowrap">
+                    参考区间 {activeSeries.ref_range_raw} {activeSeries.unit_raw}
+                  </span>
+                </span>
+              )}
+            </div>
+
             <svg
-              viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+              viewBox={`0 0 ${layout.viewW} ${layout.viewH}`}
               className="h-auto w-full select-none"
               role="img"
               aria-label={`${activeSeries.metric_name}（${activeSeries.unit_raw}）历史趋势与用药时间轴`}
@@ -355,19 +459,19 @@ export function TrendMedChart({
               {geometry.yTicks.map((tick, idx) => (
                 <g key={idx}>
                   <line
-                    x1={PAD_LEFT}
+                    x1={layout.padLeft}
                     y1={tick.y}
-                    x2={VIEW_W - PAD_RIGHT}
+                    x2={layout.viewW - layout.padRight}
                     y2={tick.y}
                     stroke="var(--chart-grid)"
                     strokeWidth="1"
                   />
                   <text
-                    x={PAD_LEFT - 8}
+                    x={layout.padLeft - 8}
                     y={tick.y + 3.5}
                     textAnchor="end"
                     fill="var(--muted-foreground)"
-                    fontSize="10"
+                    fontSize={layout.fontSize}
                     style={{ fontVariantNumeric: 'tabular-nums' }}
                   >
                     {tick.val >= 100 ? tick.val.toFixed(0) : tick.val.toFixed(1)}
@@ -375,25 +479,25 @@ export function TrendMedChart({
                 </g>
               ))}
 
-              {/* Unit label at top-left of Y axis */}
+              {/* Unit label at top-left of Y axis (left-aligned to avoid left-edge clipping on 390px mobile) */}
               <text
-                x={PAD_LEFT - 8}
-                y={18}
-                textAnchor="end"
+                x={4}
+                y={12}
+                textAnchor="start"
                 fill="var(--muted-foreground)"
-                fontSize="10"
+                fontSize={layout.fontSize}
                 fontWeight="500"
               >
                 {activeSeries.unit_raw}
               </text>
 
-              {/* Shaded reference range band when cleanly parsed */}
+              {/* Shaded reference range band (clean & unobstructed, label moved to header strip) */}
               {geometry.refBand && (
                 <g>
                   <rect
-                    x={PAD_LEFT}
+                    x={layout.padLeft}
                     y={geometry.refBand.yTop}
-                    width={VIEW_W - PAD_LEFT - PAD_RIGHT}
+                    width={layout.viewW - layout.padLeft - layout.padRight}
                     height={Math.max(
                       2,
                       geometry.refBand.yBottom - geometry.refBand.yTop,
@@ -401,52 +505,32 @@ export function TrendMedChart({
                     fill="var(--chart-ref-fill)"
                   />
                   <line
-                    x1={PAD_LEFT}
+                    x1={layout.padLeft}
                     y1={geometry.refBand.yTop}
-                    x2={VIEW_W - PAD_RIGHT}
+                    x2={layout.viewW - layout.padRight}
                     y2={geometry.refBand.yTop}
                     stroke="var(--chart-ref-stroke)"
                     strokeWidth="1"
                     strokeDasharray="3 3"
                   />
                   <line
-                    x1={PAD_LEFT}
+                    x1={layout.padLeft}
                     y1={geometry.refBand.yBottom}
-                    x2={VIEW_W - PAD_RIGHT}
+                    x2={layout.viewW - layout.padRight}
                     y2={geometry.refBand.yBottom}
                     stroke="var(--chart-ref-stroke)"
                     strokeWidth="1"
                     strokeDasharray="3 3"
                   />
-                  <text
-                    x={VIEW_W - PAD_RIGHT - 4}
-                    y={geometry.refBand.yTop + 12}
-                    textAnchor="end"
-                    fill="var(--primary)"
-                    fontSize="9.5"
-                    opacity="0.85"
-                    style={{ fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    参考区间 {activeSeries.ref_range_raw}
-                  </text>
                 </g>
               )}
 
-              {/* Medication plan start / stop vertical overlays */}
-              {geometry.planEvents.map((ev, idx) => {
+              {/* Medication plan start / stop vertical dashed guidelines + crisp top anchor */}
+              {geometry.planEvents.map((ev) => {
                 const isStart = ev.marker.event_type === 'plan_started';
                 const isSelected =
                   selection?.kind === 'marker' &&
                   selection.marker.id === ev.marker.id;
-                const badgeText = `${isStart ? '起用' : '停用'} ${ev.marker.medication_name}${ev.marker.dose_label ? ` ${ev.marker.dose_label}` : ''}`;
-                const clippedText =
-                  badgeText.length > 18 ? `${badgeText.slice(0, 17)}...` : badgeText;
-                const pillW = Math.min(182, clippedText.length * 8.6 + 18);
-                const pillX = Math.max(
-                  PAD_LEFT,
-                  Math.min(VIEW_W - PAD_RIGHT - pillW, ev.x - pillW / 2),
-                );
-                const pillY = 8 + (idx % 2) * 14;
 
                 return (
                   <g
@@ -456,44 +540,31 @@ export function TrendMedChart({
                   >
                     <line
                       x1={ev.x}
-                      y1={PAD_TOP - 4}
+                      y1={layout.padTop - 4}
                       x2={ev.x}
-                      y2={PLOT_BOTTOM}
+                      y2={layout.plotBottom}
                       stroke={isStart ? 'var(--primary)' : 'var(--muted-foreground)'}
-                      strokeWidth={isSelected ? '1.8' : '1.25'}
+                      strokeWidth={isSelected ? '2' : '1.3'}
                       strokeDasharray="4 3"
-                      opacity={isSelected ? '1' : '0.75'}
+                      opacity={isSelected ? '1' : '0.8'}
                     />
                     <rect
-                      x={pillX}
-                      y={pillY}
-                      width={pillW}
-                      height={18}
-                      rx={5}
-                      fill={isStart ? 'var(--accent)' : 'var(--nodata-bg)'}
-                      stroke={
-                        isSelected
-                          ? 'var(--primary)'
-                          : isStart
-                            ? 'var(--accent-border)'
-                            : 'var(--border)'
-                      }
-                      strokeWidth="1"
+                      x={ev.x - 4}
+                      y={layout.padTop - 8}
+                      width={8}
+                      height={8}
+                      transform={`rotate(45 ${ev.x} ${layout.padTop - 4})`}
+                      fill={isStart ? 'var(--primary)' : 'var(--muted-foreground)'}
+                      stroke="var(--card)"
+                      strokeWidth="1.2"
                     />
-                    <text
-                      x={pillX + pillW / 2}
-                      y={pillY + 12}
-                      textAnchor="middle"
-                      fill={
-                        isStart
-                          ? 'var(--accent-foreground)'
-                          : 'var(--muted-foreground)'
-                      }
-                      fontSize="9.5"
-                      fontWeight="600"
-                    >
-                      {clippedText}
-                    </text>
+                    <rect
+                      x={ev.x - 10}
+                      y={layout.padTop - 12}
+                      width={20}
+                      height={layout.plotBottom - layout.padTop + 12}
+                      fill="transparent"
+                    />
                   </g>
                 );
               })}
@@ -554,27 +625,27 @@ export function TrendMedChart({
 
               {/* Compact medication adherence event track below plot */}
               <line
-                x1={PAD_LEFT}
-                y1={PLOT_BOTTOM}
-                x2={VIEW_W - PAD_RIGHT}
-                y2={PLOT_BOTTOM}
+                x1={layout.padLeft}
+                y1={layout.plotBottom}
+                x2={layout.viewW - layout.padRight}
+                y2={layout.plotBottom}
                 stroke="var(--border)"
                 strokeWidth="1"
               />
               <text
-                x={PAD_LEFT - 8}
-                y={ADHERENCE_Y + 3.5}
+                x={layout.padLeft - 8}
+                y={layout.adherenceY + 3.5}
                 textAnchor="end"
                 fill="var(--muted-foreground)"
-                fontSize="9.5"
+                fontSize={layout.fontSize - 0.5}
               >
                 服药轨
               </text>
               <line
-                x1={PAD_LEFT}
-                y1={ADHERENCE_Y}
-                x2={VIEW_W - PAD_RIGHT}
-                y2={ADHERENCE_Y}
+                x1={layout.padLeft}
+                y1={layout.adherenceY}
+                x2={layout.viewW - layout.padRight}
+                y2={layout.adherenceY}
                 stroke="var(--chart-grid)"
                 strokeWidth="1"
               />
@@ -594,7 +665,7 @@ export function TrendMedChart({
                     {isSelected && (
                       <circle
                         cx={ev.x}
-                        cy={ADHERENCE_Y}
+                        cy={layout.adherenceY}
                         r={9}
                         fill="var(--primary)"
                         opacity="0.15"
@@ -603,7 +674,7 @@ export function TrendMedChart({
                     {type === 'dose_taken' && (
                       <circle
                         cx={ev.x}
-                        cy={ADHERENCE_Y}
+                        cy={layout.adherenceY}
                         r={4}
                         fill="var(--primary)"
                       />
@@ -611,7 +682,7 @@ export function TrendMedChart({
                     {type === 'dose_backfilled' && (
                       <circle
                         cx={ev.x}
-                        cy={ADHERENCE_Y}
+                        cy={layout.adherenceY}
                         r={4}
                         fill="var(--card)"
                         stroke="var(--primary)"
@@ -621,10 +692,10 @@ export function TrendMedChart({
                     {type === 'dose_skipped' && (
                       <rect
                         x={ev.x - 3.6}
-                        y={ADHERENCE_Y - 3.6}
+                        y={layout.adherenceY - 3.6}
                         width={7.2}
                         height={7.2}
-                        transform={`rotate(45 ${ev.x} ${ADHERENCE_Y})`}
+                        transform={`rotate(45 ${ev.x} ${layout.adherenceY})`}
                         fill="var(--warning-surface)"
                         stroke="var(--warning)"
                         strokeWidth="1.6"
@@ -633,13 +704,18 @@ export function TrendMedChart({
                     {type === 'dose_unknown' && (
                       <circle
                         cx={ev.x}
-                        cy={ADHERENCE_Y}
+                        cy={layout.adherenceY}
                         r={3.5}
                         fill="var(--nodata-fg)"
                         opacity="0.7"
                       />
                     )}
-                    <circle cx={ev.x} cy={ADHERENCE_Y} r={14} fill="transparent" />
+                    <circle
+                      cx={ev.x}
+                      cy={layout.adherenceY}
+                      r={14}
+                      fill="transparent"
+                    />
                   </g>
                 );
               })}
@@ -649,7 +725,7 @@ export function TrendMedChart({
                 <text
                   key={idx}
                   x={tick.x}
-                  y={AXIS_Y}
+                  y={layout.axisY}
                   textAnchor={
                     idx === 0
                       ? 'start'
@@ -658,7 +734,7 @@ export function TrendMedChart({
                         : 'middle'
                   }
                   fill="var(--muted-foreground)"
-                  fontSize="10"
+                  fontSize={layout.fontSize}
                   style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
                   {tick.label}

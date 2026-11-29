@@ -371,19 +371,17 @@ export function OverviewPage({
                 )}
               >
                 <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="text-sm font-semibold text-foreground">
-                          {region.region_label}
-                        </h3>
-                        {isMetabolic && (
-                          <span className="inline-flex items-center gap-1 rounded border border-border bg-surface-subtle px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                            <Layers className="h-2.5 w-2.5 stroke-[1.75]" />
-                            <span>全身专区</span>
-                          </span>
-                        )}
-                      </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <h3 className="shrink-0 whitespace-nowrap text-sm font-semibold text-foreground">
+                        {region.region_label}
+                      </h3>
+                      {isMetabolic && (
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-border bg-surface-subtle px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          <Layers className="h-2.5 w-2.5 shrink-0 stroke-[1.75]" />
+                          <span>全身专区</span>
+                        </span>
+                      )}
                     </div>
                     <BodyRegionStatusPill status={region.status} />
                   </div>

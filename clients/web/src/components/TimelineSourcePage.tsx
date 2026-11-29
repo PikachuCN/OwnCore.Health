@@ -260,7 +260,7 @@ export function TimelineSourcePage({
               aria-label="按身体部位筛选"
               value={regionFilter}
               onChange={(e) => setRegionFilter(e.target.value)}
-              className="h-9 rounded-lg border border-input bg-card px-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+              className="h-9 shrink-0 whitespace-nowrap rounded-lg border border-input bg-card px-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
             >
               <option value="">全部身体分区</option>
               {BODY_REGION_OPTIONS.map((r) => (

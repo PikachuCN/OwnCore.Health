@@ -1006,7 +1006,7 @@ export function CaptureVerifyPage({
                   type="text"
                   value={docExtractedName}
                   onChange={(e) => setDocExtractedName(e.target.value)}
-                  placeholder={`留空默认无冲突；若填异名如「林明渊」将触发强制阻断`}
+                  placeholder="选填；异名如「林明渊」将触发拦截"
                   className={INPUT_CLASS}
                 />
               </div>
