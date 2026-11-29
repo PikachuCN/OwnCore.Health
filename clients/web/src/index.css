@@ -1,32 +1,82 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  /* Apple Health / Notion crisp light precision */
+  --background: #fbfbfd;
+  --foreground: #111318;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #111318;
+  --surface-subtle: #f5f6f8;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
+  --popover-foreground: #111318;
   --primary: #0f766e;
+  --primary-hover: #0d655e;
   --primary-foreground: #ffffff;
-  --secondary: #e2e8f0;
-  --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #111318;
+  --muted: #f2f4f7;
+  --muted-foreground: #5e6673;
   --accent: #f0fdfa;
-  --accent-foreground: #115e59;
-  --destructive: #b91c1c;
+  --accent-foreground: #0f766e;
+  --accent-border: #ccfbf1;
+  --destructive: #be123c;
   --destructive-foreground: #ffffff;
-  --destructive-surface: #fef2f2;
-  --destructive-border: #fecaca;
+  --destructive-surface: #fff1f2;
+  --destructive-border: #fecdd3;
   --warning: #b45309;
   --warning-foreground: #ffffff;
   --warning-surface: #fffbeb;
   --warning-border: #fde68a;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
+  --nodata-bg: #f2f4f7;
+  --nodata-fg: #667085;
+  --nodata-border: #e4e6eb;
+  --border: #e4e6eb;
+  --input: #d0d5dd;
   --ring: #0f766e;
+  --chart-grid: #eceef2;
+  --chart-ref-fill: rgba(15, 118, 110, 0.07);
+  --chart-ref-stroke: rgba(15, 118, 110, 0.25);
   --radius: 0.625rem;
+}
+
+.dark {
+  /* Linear refined dark precision */
+  --background: #0b0d10;
+  --foreground: #f1f3f5;
+  --card: #12151b;
+  --card-foreground: #f1f3f5;
+  --surface-subtle: #181c24;
+  --popover: #151922;
+  --popover-foreground: #f1f3f5;
+  --primary: #14b8a6;
+  --primary-hover: #2dd4bf;
+  --primary-foreground: #06211e;
+  --secondary: #181c24;
+  --secondary-foreground: #f1f3f5;
+  --muted: #181c24;
+  --muted-foreground: #8a94a6;
+  --accent: rgba(20, 184, 166, 0.12);
+  --accent-foreground: #5eead4;
+  --accent-border: rgba(45, 212, 191, 0.24);
+  --destructive: #fb7185;
+  --destructive-foreground: #2a0710;
+  --destructive-surface: rgba(190, 18, 60, 0.16);
+  --destructive-border: rgba(251, 113, 133, 0.28);
+  --warning: #fbbf24;
+  --warning-foreground: #261603;
+  --warning-surface: rgba(180, 83, 9, 0.18);
+  --warning-border: rgba(251, 191, 36, 0.28);
+  --nodata-bg: #181c24;
+  --nodata-fg: #8a94a6;
+  --nodata-border: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #14b8a6;
+  --chart-grid: rgba(255, 255, 255, 0.06);
+  --chart-ref-fill: rgba(20, 184, 166, 0.11);
+  --chart-ref-stroke: rgba(45, 212, 191, 0.28);
 }
 
 @theme inline {
@@ -34,9 +84,11 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-surface-subtle: var(--surface-subtle);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -44,6 +96,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-border: var(--accent-border);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-surface: var(--destructive-surface);
@@ -52,6 +105,9 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-surface: var(--warning-surface);
   --color-warning-border: var(--warning-border);
+  --color-nodata-bg: var(--nodata-bg);
+  --color-nodata-fg: var(--nodata-fg);
+  --color-nodata-border: var(--nodata-border);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -59,12 +115,22 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter", "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 @layer base {
   * {
     border-color: var(--border);
+  }
+
+  html {
+    color-scheme: light;
+    background-color: var(--background);
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body {
@@ -74,5 +140,23 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
+
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-pb {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.safe-pt {
+  padding-top: env(safe-area-inset-top);
 }

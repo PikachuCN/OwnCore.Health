@@ -2,12 +2,34 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#FBFBFD" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="OwnCore.Health" />
     <meta
       name="description"
-      content="OwnCore.Health 个人与家庭健康档案 — 平时记得快，就医时找得全（M0 基线骨架）"
+      content="OwnCore.Health 个人与家庭健康档案 — 平时记得快，就医时找得全"
     />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
     <title>OwnCore.Health · 个人与家庭健康档案</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('owncore_theme');
+          if (saved === 'dark') {
+            document.documentElement.classList.add('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#0B0D10');
+          }
+        } catch (_e) {
+          // Ignore storage access restrictions
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,0 +1,21 @@
+{
+  "name": "OwnCore.Health 个人与家庭健康档案",
+  "short_name": "OwnCore.Health",
+  "description": "单一权威私有健康档案，平时记得快，就医时找得全。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FBFBFD",
+  "theme_color": "#0F766E",
+  "lang": "zh-CN",
+  "categories": ["health", "medical", "productivity"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "name": "@owncore-health/web",
   "private": true,
-  "version": "0.1.0-m0",
-  "description": "OwnCore.Health responsive web shell (shared by desktop web, Android mobile web, and M3 Tauri 2)",
+  "version": "0.2.0-m1",
+  "description": "OwnCore.Health responsive web & Android Mobile H5/PWA client (shared by desktop web, Android mobile H5, and M3 Tauri 2)",
   "type": "module",
   "scripts": {
     "dev": "vite",
