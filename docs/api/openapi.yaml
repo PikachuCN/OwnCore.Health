@@ -1,0 +1,2922 @@
+openapi: 3.1.0
+info:
+  title: OwnCore.Health API
+  version: 0.1.0-m0
+  summary: 个人与家庭健康档案权威后端（healthd）HTTP 接口契约
+  description: |
+    OwnCore.Health 单一权威 Go + SQLite 服务（`healthd`）的版本化 HTTP API 基线契约。
+
+    ### 核心架构与安全不变量
+    - **Account != Person**：操作者账户与健康档案主体严格分离；所有 `/v1/persons/{personId}/*` 与 `/v1/imports/{importId}` 端点必须在服务端校验有效且未过期、未撤销的 `Grant`。
+    - **最小权限与运维隔离**：支持 `owner`、`guardian`、`caregiver`、`viewer`、`agent`；账号级 `is_system_admin` 仅负责系统运维与账号生命周期，对成年人健康档案**零隐式访问权限**。
+    - **按人去重隔离**：附件哈希查重严格限定在 `(person_id, sha256)` 维度，跨档案不可探测他人文件是否存在。
+    - **三日期严格区分**：`occurred_at`（事件发生日）、`sampled_at` + `sampled_tz`（检测/采样日及时区）、`recorded_at`（资料整理/入库日）。
+    - **无模型全流程可用**：`compute_enabled=false` 时全部本地采集、核对、查询、复查、用药记录与导出端点均完整可用。
+    - **阶段状态标记**：每个操作均显式标注 `x-implementation-status`：
+      - `m0-scaffold`：M0 骨架已可调用
+      - `m1-planned`：M1 首个纵向切片计划实现（M0 返回 `501 not_implemented_in_m0`）
+      - `m2-planned`：M2 病历与慢病闭环计划实现（M0 返回 `501 not_implemented_in_m0`）
+      - `external-unready`：外部依赖（OwnCore 身份/算力等）尚未就绪的预留契约
+
+servers:
+  - url: http://127.0.0.1:8080
+    description: 本地开发权威服务（Windows/Linux 本机回环；生产环境须经受控 HTTPS 或 Tailscale 私有隧道访问，严禁挂载公网博客网关）
+
+tags:
+  - name: System
+    description: 探活与能力元数据（M0 已实现）
+  - name: Auth
+    description: 本地认证与 OwnCore 外部身份预留契约
+  - name: PersonsAndGrants
+    description: 健康档案管理与最小权限授权（Grant）
+  - name: Encounters
+    description: 就诊/采集会话容器
+  - name: ImportsAndAttachments
+    description: 文件导入流水线、人工核对发布与私有原件流式回看
+  - name: Observations
+    description: 体征与检验观察值（保留原值、原单位、采样时区、设备来源与去重键）
+  - name: Medications
+    description: 用药计划与实际服药执行事件
+  - name: FollowUpsAndCareGoals
+    description: 复查随访与日常照护生活目标
+  - name: ViewsAndExport
+    description: 时间线、一页就医摘要与按人导出
+  - name: Compute
+    description: 受控算力与健康 Agent 外部契约预留（external-unready）
+
+security:
+  - BearerAuth: []
+
+paths:
+  /healthz:
+    get:
+      tags: [System]
+      operationId: getHealthz
+      summary: 服务与 SQLite 连通性探活
+      description: 校验 `healthd` 进程与本地 SQLite 数据库连接（`db.PingContext`），不返回任何 PHI。
+      security: []
+      x-implementation-status: m0-scaffold
+      responses:
+        "200":
+          description: 服务与数据库正常
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthzResponse"
+        "503":
+          description: 数据库不可达或服务降级
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthzResponse"
+
+  /v1/meta:
+    get:
+      tags: [System]
+      operationId: getMeta
+      summary: 获取服务版本、认证模式与各能力就绪状态
+      description: 显式区分 `m0-scaffold`、`m1-planned`、`m2-planned` 与 `external-unready` 能力，避免客户端误判未就绪外部契约。
+      security: []
+      x-implementation-status: m0-scaffold
+      responses:
+        "200":
+          description: 服务元数据
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaResponse"
+
+  /v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginLocal
+      summary: 本地账户登录
+      description: M1 本地认证入口（`LocalAuthProvider`）。日志严禁记录明文密码或令牌。
+      security: []
+      x-implementation-status: m1-planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: 登录成功，签发会话令牌
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutLocal
+      summary: 退出当前会话并即时失效令牌
+      description: 退出后服务端立即阻止该令牌后续读取与新上下文装载。
+      x-implementation-status: m1-planned
+      responses:
+        "204":
+          description: 退出成功
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getAuthMe
+      summary: 获取当前已认证操作者账号信息
+      description: 返回操作者 `Account` 摘要及当前生效的 `auth_mode`；注意 `is_system_admin=true` 绝不代表拥有成年人病历访问权。
+      x-implementation-status: m1-planned
+      responses:
+        "200":
+          description: 当前操作者信息
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/auth/owncore/exchange:
+    post:
+      tags: [Auth]
+      operationId: exchangeOwnCoreToken
+      summary: "[未就绪外部契约] OwnCore 统一身份令牌交换"
+      description: 预留给 M5 对接 OwnCore 外部身份提供商（`AuthProvider` 远端实现）。在 OwnCore 正式契约就绪前不可用。
+      security: []
+      x-implementation-status: external-unready
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider_token]
+              properties:
+                provider_token:
+                  type: string
+                  description: OwnCore 颁发的外部身份凭据（契约待定）
+      responses:
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+        "503":
+          description: OwnCore 外部身份服务未就绪
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/persons:
+    get:
+      tags: [PersonsAndGrants]
+      operationId: listPersons
+      summary: 列出当前账号拥有有效 Grant 的健康档案
+      description: 仅返回对当前操作者存在有效、未过期且未撤销 `Grant` 的 `Person` 列表；`system_admin` 无 Grant 时返回空列表。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+      responses:
+        "200":
+          description: 有权访问的档案分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [PersonsAndGrants]
+      operationId: createPerson
+      summary: 创建健康档案并自动绑定初始 owner/guardian Grant
+      description: 成年本人创建后自动授予 `owner`；未成年受监护人创建后自动授予 `guardian`。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePersonRequest"
+      responses:
+        "201":
+          description: 档案创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Person"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/grants:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [PersonsAndGrants]
+      operationId: listGrants
+      summary: 查询指定档案的授权列表
+      description: 仅 `owner` 或 `guardian`（具备 `grants:manage`）可查看。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+      responses:
+        "200":
+          description: 授权记录分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrantPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [PersonsAndGrants]
+      operationId: createGrant
+      summary: 向目标账户授予最小权限 Grant
+      description: |
+        仅 `owner` / `guardian` 可调用；`caregiver`、`viewer`、`agent` 与无权 `system_admin` 均不可委托权限。
+        当 `role=agent` 时默认仅授予 `summary:read`；`attachment:raw_read` 与 `candidate:write` 必须单独显式传入 `scopes`。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGrantRequest"
+      responses:
+        "201":
+          description: 授权创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Grant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/grants/{grantId}:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+      - name: grantId
+        in: path
+        required: true
+        description: 授权记录 ID
+        schema:
+          type: string
+    delete:
+      tags: [PersonsAndGrants]
+      operationId: revokeGrant
+      summary: 即时撤销授权（写入 revoked_at）
+      description: 撤销后服务端立即拒绝被撤权者的后续 API 访问与新上下文装载，并写入 `audits`。
+      x-implementation-status: m1-planned
+      responses:
+        "200":
+          description: 撤销成功，返回带 `revoked_at` 的授权对象
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Grant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/encounters:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [Encounters]
+      operationId: listEncounters
+      summary: 分页查询就诊/采集会话记录
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+        - name: from
+          in: query
+          description: 按 `occurred_at` 起始时间筛选（RFC 3339 或 YYYY-MM-DD）
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: 按 `occurred_at` 截止时间筛选（RFC 3339 或 YYYY-MM-DD）
+          schema:
+            type: string
+        - name: body_region
+          in: query
+          description: 按身体区域或 `metabolic` 筛选
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 就诊记录分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [Encounters]
+      operationId: createEncounter
+      summary: 创建就诊或采集会话容器
+      description: 一次就诊可挂载手机拍照、症状自述、录音及回家后补传的 PDF/出院小结；支持幂等键防重。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEncounterRequest"
+      responses:
+        "201":
+          description: 就诊记录创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Encounter"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/imports:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [ImportsAndAttachments]
+      operationId: listImports
+      summary: 分页查询档案的导入任务队列
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+        - name: status
+          in: query
+          description: 按任务状态筛选
+          schema:
+            $ref: "#/components/schemas/ImportJobStatus"
+        - name: batch_id
+          in: query
+          description: 按批次 ID 筛选
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 导入任务分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportJobPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [ImportsAndAttachments]
+      operationId: createImport
+      summary: 上传原件或提交手工采集以创建导入任务
+      description: |
+        - 强制携带 `Idempotency-Key` 防止弱网重试产生重复任务。
+        - 原件私存并计算 SHA-256，仅按 `(person_id, sha256)` 在当前档案内部查重；不同档案即使上传相同文件也不得暴露跨人重复信息。
+        - 若为录音文件，必须显式提交 `consent_recorded=true` 确认已取得参与者同意。
+        - 无模型/关闭算力时直接进入待人工核对（`needs_review`），流程不阻塞。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateImportMultipartRequest"
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateManualImportRequest"
+      responses:
+        "201":
+          description: 导入任务创建成功（同步手填或小件入队）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportJob"
+        "202":
+          description: 导入任务已入队异步处理
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportJob"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: 同档案内部检测到重复文件（仅当同一 `person_id` 已存在相同 SHA-256 且未显式跳过时返回；绝不跨人触发）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: 损坏文件（如 0 字节 PDF）或缺少录音同意声明
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/imports/{importId}:
+    parameters:
+      - name: importId
+        in: path
+        required: true
+        description: 导入任务 ID
+        schema:
+          type: string
+    get:
+      tags: [ImportsAndAttachments]
+      operationId: getImportJob
+      summary: 查询单个导入任务状态、告警标志与候选结构化载荷
+      description: "强制服务端鉴权：根据 `importId` 反查所属 `person_id`，并校验当前操作者对该 `person_id` 拥有有效 `Grant`；无权时返回 `403`（或 `404`）且零信息泄露。"
+      x-implementation-status: m1-planned
+      responses:
+        "200":
+          description: 导入任务详情（含 `name_mismatch_detected`、`warning_flags` 与候选数据）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportJob"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/imports/{importId}/confirm:
+    parameters:
+      - name: importId
+        in: path
+        required: true
+        description: 导入任务 ID
+        schema:
+          type: string
+    post:
+      tags: [ImportsAndAttachments]
+      operationId: confirmImportJob
+      summary: 人工核对并确认/驳回导入候选，发布正式健康事实
+      description: |
+        - 仅 `owner` / `guardian` 可发布为 `confirmed` 正式记录（`agent` 严禁调用）。
+        - 当任务存在 `name_mismatch_detected=true`（如原件姓名「林明渊」与目标档案「林明远」冲突）时，必须显式提交 `acknowledge_name_mismatch=true` 与核对说明，否则返回 `422` 强制拦截。
+        - 当存在 `ocr_suspect`（小数点/药量/单位异常）时，必须提交经人工核对后的结构化值，严禁静默发布。
+        - 发布后保留原件 `SourceRef` 与修订前 `Revision`，不自动覆盖家庭照护约定与既有处方用药计划。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmImportRequest"
+      responses:
+        "200":
+          description: 核对确认完成，返回更新后的导入任务与生成的 `source_ref_id`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: 存在未显式确认的人名冲突或 OCR 高危读数拦截
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/attachments/{attachmentId}:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+      - name: attachmentId
+        in: path
+        required: true
+        description: 私有附件 ID
+        schema:
+          type: string
+    get:
+      tags: [ImportsAndAttachments]
+      operationId: downloadAttachment
+      summary: 鉴权流式回看/下载私有原件附件
+      description: |
+        原件绝不存放在公开静态目录。服务端必须同时校验 `(caller, personId)` 具备有效 `Grant`（`agent` 须具备单独显式 `attachment:raw_read` 作用域）且 `attachment.person_id == personId`。
+        响应强制附带 `Cache-Control: private, no-store`。
+      x-implementation-status: m1-planned
+      responses:
+        "200":
+          description: 原始附件二进制流
+          headers:
+            Cache-Control:
+              description: 严格禁止公共与共享缓存
+              schema:
+                type: string
+                example: private, no-store
+            Content-Disposition:
+              description: 安全文件名（遵循 RFC 6266）
+              schema:
+                type: string
+            X-Attachment-SHA256:
+              description: 附件 SHA-256 摘要，便于客户端校验完整性
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/observations:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [Observations]
+      operationId: listObservations
+      summary: 分页查询体征与检验观察值
+      description: 严格保留原值、原单位、采样时区、设备来源与采样场景（空腹/餐后/未知），不同单位不隐式混算。
+      x-implementation-status: m2-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+        - name: metric_code
+          in: query
+          description: 指标代码（如 `glucose`、`uric_acid`、`heart_rate`）
+          schema:
+            type: string
+        - name: source_device
+          in: query
+          description: 按测量设备/来源方式过滤（区分指尖血糖与 CGM、医院检验与家用仪器）
+          schema:
+            type: string
+        - name: context_tag
+          in: query
+          description: 按采样场景过滤
+          schema:
+            $ref: "#/components/schemas/ContextTag"
+        - name: from
+          in: query
+          description: 按 `sampled_at` 起始时间筛选
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: 按 `sampled_at` 截止时间筛选
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 观察值分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObservationPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [Observations]
+      operationId: createObservation
+      summary: 录入结构化体征或检验观察值
+      description: 支持 `Idempotency-Key` 与 `(person_id, source_device, dedup_key)` 精确去重；不按同一分钟合并两条真实读数。缺失参考范围或场景时留空/`unknown`。
+      x-implementation-status: m2-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateObservationRequest"
+      responses:
+        "201":
+          description: 观察值录入成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Observation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: 同一 `(person_id, source_device, dedup_key)` 重复导入
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/medication-plans:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [Medications]
+      operationId: listMedicationPlans
+      summary: 分页查询用药计划（含历史已停药计划）
+      description: 处方计划与实际执行记录分别查询与导出；默认可筛选 `status=active` 或查全部留史记录。
+      x-implementation-status: m2-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/MedicationPlanStatus"
+      responses:
+        "200":
+          description: 用药计划分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MedicationPlanPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [Medications]
+      operationId: createMedicationPlan
+      summary: 新建用药计划
+      description: 仅 `owner` / `guardian` 可创建或变更处方计划（`agent` 与 `caregiver` 不可擅改处方剂量）。
+      x-implementation-status: m2-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMedicationPlanRequest"
+      responses:
+        "201":
+          description: 用药计划创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MedicationPlan"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/medication-plans/{planId}:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+      - name: planId
+        in: path
+        required: true
+        description: 用药计划 ID
+        schema:
+          type: string
+    patch:
+      tags: [Medications]
+      operationId: updateMedicationPlan
+      summary: 更新或停用用药计划（停药只终止未来，绝不删除历史）
+      description: 将 `status` 更新为 `stopped` 时记录 `stopped_at` 与 `stop_reason`，所有历史计划版本与关联 `DoseEvent` 永久保留。
+      x-implementation-status: m2-planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMedicationPlanRequest"
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MedicationPlan"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/dose-events:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [Medications]
+      operationId: listDoseEvents
+      summary: 分页查询实际服药执行记录
+      description: 独立于处方计划返回真实服药打卡记录，用于复诊对照导出。
+      x-implementation-status: m2-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+        - name: medication_plan_id
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+        - name: to
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 服药事件分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DoseEventPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [Medications]
+      operationId: createDoseEvent
+      summary: 记录实际服药事件（已用 / 跳过 / 稍后提醒 / 补记 / 未知）
+      description: |
+        - 支持 `owner`、`guardian`、`caregiver`（具备 `dose:write`）打卡；**严禁 `agent` 自行写入已执行记录**。
+        - 未打卡保持 `unknown`，绝不自动标记为漏服；已发送通知绝不自动记为 `taken`。
+        - 跳过或逾期时响应绝不自动建议补服剂量。
+      x-implementation-status: m2-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDoseEventRequest"
+      responses:
+        "201":
+          description: 服药事件记录成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DoseEvent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/follow-ups:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [FollowUpsAndCareGoals]
+      operationId: listFollowUps
+      summary: 分页查询复查与随访事项
+      description: 明确区分日期来源（`doctor_explicit` / `user_set` / `inferred_pending`）与状态（`pending` / `due` / `overdue` / `completed` / `cancelled`）。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/FollowUpStatus"
+        - name: body_region
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 复查事项分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowUpPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [FollowUpsAndCareGoals]
+      operationId: createFollowUp
+      summary: 创建复查事项（支持手动录入及关联原件依据）
+      description: 推测日期（`inferred_pending`）创建后必须处于 `pending_review` 确认状态，不可直接作为已确认医嘱复查日。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFollowUpRequest"
+      responses:
+        "201":
+          description: 复查事项创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowUp"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/follow-ups/{followUpId}:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+      - name: followUpId
+        in: path
+        required: true
+        description: 复查事项 ID
+        schema:
+          type: string
+    patch:
+      tags: [FollowUpsAndCareGoals]
+      operationId: updateFollowUp
+      summary: 更新复查状态、确认推测日期或标记完成并关联新报告
+      description: 标记 `status=completed` 时可传入 `completed_encounter_id` / `completed_attachment_id` 闭环关联新检查原件。
+      x-implementation-status: m1-planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFollowUpRequest"
+      responses:
+        "200":
+          description: 复查事项更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowUp"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/care-goals:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [FollowUpsAndCareGoals]
+      operationId: listCareGoals
+      summary: 分页查询日常照护目标与家庭约定
+      description: 对应「日常照护｜从建议变行动」；明确标识 `is_medical_order`，无医生依据的忌口/约定绝不展示为医嘱。
+      x-implementation-status: m2-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/CareGoalStatus"
+        - name: category
+          in: query
+          schema:
+            $ref: "#/components/schemas/CareGoalCategory"
+      responses:
+        "200":
+          description: 日常照护目标分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareGoalPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+    post:
+      tags: [FollowUpsAndCareGoals]
+      operationId: createCareGoal
+      summary: 创建日常照护生活目标或家庭约定
+      description: |
+        - 每人默认先选 1 件、最多允许 **3 个 `status=active` 的生活目标**（超出返回 `422 active_lifestyle_goal_limit_reached`）；该上限**不适用于处方、就医与复查提醒**。
+        - 无明确医生 `source_ref_id` 依据的忌口/约定必须强制 `is_medical_order=false`。
+      x-implementation-status: m2-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCareGoalRequest"
+      responses:
+        "201":
+          description: 照护目标创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareGoal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          description: 活跃生活目标数超过 3 件上限或非医嘱字段校验失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/care-goals/{goalId}:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+      - name: goalId
+        in: path
+        required: true
+        description: 照护目标 ID
+        schema:
+          type: string
+    patch:
+      tags: [FollowUpsAndCareGoals]
+      operationId: updateCareGoal
+      summary: 更新照护目标进展、下次回看时间或状态
+      description: 授权照护者（`caregiver` 具 `care:write`）可更新约定进展；新导入病历确认后绝不自动覆盖已有家庭约定。
+      x-implementation-status: m2-planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCareGoalRequest"
+      responses:
+        "200":
+          description: 照护目标更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareGoal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/timeline:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [ViewsAndExport]
+      operationId: getPersonTimeline
+      summary: 分页查询档案统一健康时间线
+      description: 聚合当前档案的就诊、导入附件、观察值、用药变更与复查事件，严格返回每项的 `source_ref_id`、`confirmation_status`、三个区分日期与 `updated_at`。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/PageParam"
+        - name: from
+          in: query
+          description: 起始时间（按 `occurred_at`）
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: 截止时间（按 `occurred_at`）
+          schema:
+            type: string
+        - name: year
+          in: query
+          description: 按年份快速定位事件（对应桌面端底部年份条）
+          schema:
+            type: integer
+            minimum: 1900
+            maximum: 2100
+        - name: body_region
+          in: query
+          description: 按身体部位或 `metabolic` 筛选
+          schema:
+            type: string
+        - name: item_types
+          in: query
+          description: 逗号分隔条目类型（`encounter,observation,medication_plan,dose_event,follow_up,condition`）
+          schema:
+            type: string
+        - name: include_unconfirmed
+          in: query
+          description: 是否包含待核对/草稿条目（`agent` 默认强制仅返回 `confirmed`）
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: 时间线分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimelinePage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/summary:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [ViewsAndExport]
+      operationId: getPersonSummary
+      summary: 生成限定时间段的一页就医摘要（也是 Agent 默认只读面）
+      description: |
+        - 汇总指定时间窗内已确认（`confirmed`）的在用用药计划、最近实际用药执行、异常观察值及其 `source_ref_id` 来源、近期关注问题、到期/逾期复查与待问医生的问题。
+        - 明确返回 `data_as_of`（资料更新至何时）；缺乏数据时返回空集合并标注 `has_data: false`，绝不渲染健康绿灯。
+        - 外部 `agent` 角色默认仅允许访问本端点（`summary:read`），且严格限定 `personId`、时间窗与类别。
+      x-implementation-status: m2-planned
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: 摘要起始日期/时间（RFC 3339 或 YYYY-MM-DD）
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: true
+          description: 摘要截止日期/时间（RFC 3339 或 YYYY-MM-DD）
+          schema:
+            type: string
+        - name: categories
+          in: query
+          description: 逗号分隔类别白名单（如 `medications,observations,follow_ups,conditions,questions`）
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 限定时段一页就医摘要
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalSummaryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/export:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    post:
+      tags: [ViewsAndExport]
+      operationId: exportPersonArchive
+      summary: 按人导出结构化健康档案、附件与 SHA-256 校验清单
+      description: |
+        - 仅 `owner` / `guardian`（具 `export:read`）可调用；绝不混入其他 `Person` 数据。
+        - 复诊导出时将处方用药计划（`medication_plans`）与实际服药执行记录（`dose_events`）分别输出。
+        - 导出包含完整 `manifest.json`（每份原件的 `attachment_id`、`sha256`、`size_bytes`），用于空目录恢复一致性校验；操作强制写入 `audits`。
+      x-implementation-status: m1-planned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportPersonRequest"
+      responses:
+        "200":
+          description: 导出清单与结构化数据载荷（或受保护打包元数据）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportPersonResponse"
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+
+  /v1/persons/{personId}/compute/assist:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    post:
+      tags: [Compute]
+      operationId: assistWithControlledCompute
+      summary: "[未就绪外部契约] 受控算力与健康 Agent 取证问答"
+      description: |
+        预留给 M5 接入 OwnCore 受控算力适配器（`ComputeAdapter`）。
+        - 默认关闭（`compute_enabled=false`）；首次外发必须携带用户显式同意凭证（`external_consent_id`），仅发送最小授权字段而非整份原件。
+        - 回答必须引用日期与 `source_ref_id`，缺资料回答「未知」，多源冲突并列呈现，急症提示就医；绝不跨人检索。
+      x-implementation-status: external-unready
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query, from, to]
+              properties:
+                query:
+                  type: string
+                  description: 健康查阅或复诊准备问题
+                from:
+                  type: string
+                  description: 允许检索的时间窗起点
+                to:
+                  type: string
+                  description: 允许检索的时间窗终点
+                external_consent_id:
+                  type: ["string", "null"]
+                  description: 首次外发至外部算力服务前用户显式签署的同意记录 ID
+      responses:
+        "501":
+          $ref: "#/components/responses/NotImplementedM0"
+        "503":
+          description: 受控算力已关闭或 OwnCore 算力服务未就绪
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: M1 本地认证签发的会话令牌（M5 可经 `AuthProvider` 扩展衔接 OwnCore）。
+
+  parameters:
+    PersonIdPath:
+      name: personId
+      in: path
+      required: true
+      description: 目标健康档案 ID（例如合成测试人设 `person_lin_mingyuan`、`person_lin_xiaohe`、`person_zhou_qihang`）
+      schema:
+        type: string
+        minLength: 1
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 客户端生成的幂等键（建议 UUID v4），确保弱网重试上传、打卡与核对提交不产生重复记录。
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    CursorParam:
+      name: cursor
+      in: query
+      required: false
+      description: 游标分页不透明令牌（与 `page` 二选一，优先使用游标分页以保证时间线一致性）
+      schema:
+        type: string
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      description: 每页返回条数（默认 20，最大 100）
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    PageParam:
+      name: page
+      in: query
+      required: false
+      description: 可选页码分页（1-based；当未传 `cursor` 时生效）
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    BadRequest:
+      description: 请求参数或负载格式错误
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: 未认证或会话令牌无效/已退出
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: 缺少针对目标 `personId` 的有效 `Grant`、权限不足、已过期或已撤销（含无 Grant 的 `system_admin`）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: 目标资源不存在（或出于防探测策略对跨人无权资源返回不可见）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotImplementedM0:
+      description: M0 骨架阶段尚未实现的计划端点或未就绪外部契约
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            code: not_implemented_in_m0
+            message: endpoint is planned for M1/M2 and not implemented in M0 scaffold
+            request_id: req_m0_example
+
+  schemas:
+    ImplementationStatus:
+      type: string
+      enum: [m0-scaffold, m1-planned, m2-planned, external-unready]
+
+    Role:
+      type: string
+      enum: [owner, guardian, caregiver, viewer, agent]
+      description: Grant 最小权限角色；注意 `system_admin` 是 Account 运维标志而非 Grant 角色。
+
+    GrantScope:
+      type: string
+      enum:
+        - records:read
+        - records:write
+        - dose:write
+        - care:write
+        - summary:read
+        - attachment:raw_read
+        - candidate:write
+        - grants:manage
+        - person:delete
+        - export:read
+
+    ConfirmationStatus:
+      type: string
+      enum: [draft, pending_review, confirmed, rejected, superseded]
+
+    ImportJobStatus:
+      type: string
+      enum:
+        - queued
+        - processing
+        - needs_review
+        - partially_confirmed
+        - confirmed
+        - failed
+        - cancelled
+        - duplicate_skipped
+
+    ImportJobType:
+      type: string
+      enum:
+        - pdf_text
+        - ocr_image
+        - ocr_pdf
+        - audio_transcript
+        - csv_device
+        - manual_capture
+
+    MediaKind:
+      type: string
+      enum: [image, pdf, audio, csv, document, other]
+
+    AttributionRole:
+      type: string
+      enum:
+        - patient_self_report
+        - clinician_opinion
+        - lab_report
+        - device_reading
+        - model_summary
+
+    ContextTag:
+      type: string
+      enum:
+        - fasting
+        - postprandial
+        - pre_meal
+        - bedtime
+        - resting
+        - post_exercise
+        - random
+        - unknown
+
+    AbnormalFlag:
+      type: string
+      enum: [normal, high, low, critical, abnormal, unknown]
+
+    DoseStatus:
+      type: string
+      enum: [taken, skipped, snoozed, backfilled, unknown]
+      description: 未打卡保持 `unknown`（绝不等于漏服）；已通知绝不等于 `taken`。
+
+    MedicationPlanStatus:
+      type: string
+      enum: [active, paused, stopped, completed]
+
+    FollowUpDateSource:
+      type: string
+      enum: [doctor_explicit, user_set, inferred_pending]
+
+    FollowUpStatus:
+      type: string
+      enum: [pending, due, overdue, completed, cancelled]
+
+    CareGoalCategory:
+      type: string
+      enum: [weekly_care, diet_restriction, lifestyle, routine, family_agreement]
+
+    CareGoalStatus:
+      type: string
+      enum: [active, completed, paused, archived]
+
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      description: 结构化错误响应（严格不包含任何 PHI、密钥或敏感堆栈）。
+      properties:
+        code:
+          type: string
+          description: 机器可读错误码（如 `not_implemented_in_m0`、`forbidden_missing_grant`、`name_mismatch_confirmation_required`）
+        message:
+          type: string
+          description: 安全可读的错误描述
+        request_id:
+          type: ["string", "null"]
+        details:
+          type: ["object", "null"]
+          additionalProperties: true
+
+    PaginationMeta:
+      type: object
+      properties:
+        next_cursor:
+          type: ["string", "null"]
+          description: 下一页游标；无更多数据时为 null
+        has_more:
+          type: boolean
+        limit:
+          type: integer
+        page:
+          type: ["integer", "null"]
+
+    HealthzResponse:
+      type: object
+      required: [status, db]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+          example: ok
+        db:
+          type: string
+          enum: [ok, unconfigured, error]
+          example: ok
+        timestamp:
+          type: ["string", "null"]
+          format: date-time
+
+    MetaResponse:
+      type: object
+      required: [service, version, auth_mode, compute_enabled, compute_provider, capabilities]
+      properties:
+        service:
+          type: string
+          example: healthd
+        version:
+          type: string
+          example: 0.1.0-m0
+        auth_mode:
+          type: string
+          enum: [local, owncore]
+          example: local
+        compute_enabled:
+          type: boolean
+          example: false
+        compute_provider:
+          type: string
+          example: disabled
+        capabilities:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/ImplementationStatus"
+          example:
+            healthz: m0-scaffold
+            meta: m0-scaffold
+            sqlite_baseline_schema: m0-scaffold
+            local_auth: m1-planned
+            persons_and_grants: m1-planned
+            encounters_and_imports: m1-planned
+            private_attachments: m1-planned
+            follow_ups: m1-planned
+            observations: m2-planned
+            medication_and_dose_events: m2-planned
+            care_goals: m2-planned
+            owncore_auth: external-unready
+            owncore_compute: external-unready
+            mobile_push: external-unready
+            wechat_subscribe: external-unready
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+
+    AccountSummary:
+      type: object
+      required: [id, username, display_name, is_system_admin, auth_mode]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        display_name:
+          type: string
+        is_system_admin:
+          type: boolean
+          description: 仅运维与账号生命周期标志，绝不隐式授予成年人病历访问权
+        auth_mode:
+          type: string
+          enum: [local, owncore]
+
+    LoginResponse:
+      type: object
+      required: [access_token, token_type, expires_at, account]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          const: Bearer
+        expires_at:
+          type: string
+          format: date-time
+        account:
+          $ref: "#/components/schemas/AccountSummary"
+
+    AuthMeResponse:
+      type: object
+      required: [account, active_grants_count]
+      properties:
+        account:
+          $ref: "#/components/schemas/AccountSummary"
+        active_grants_count:
+          type: integer
+          minimum: 0
+
+    Person:
+      type: object
+      required: [id, display_name, is_minor, biological_sex, created_by_account_id, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        display_name:
+          type: string
+        relation_label:
+          type: string
+        birth_date:
+          type: ["string", "null"]
+          format: date
+        biological_sex:
+          type: string
+          enum: [female, male, other, unknown]
+        is_minor:
+          type: boolean
+        caller_role:
+          oneOf:
+            - $ref: "#/components/schemas/Role"
+            - type: "null"
+          description: 当前调用者对该档案的有效角色
+        data_as_of:
+          type: ["string", "null"]
+          format: date-time
+          description: 该档案最新已确认资料更新时间
+        created_by_account_id:
+          type: string
+        archived_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreatePersonRequest:
+      type: object
+      required: [display_name, is_minor]
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+        relation_label:
+          type: string
+        birth_date:
+          type: ["string", "null"]
+          format: date
+        biological_sex:
+          type: string
+          enum: [female, male, other, unknown]
+          default: unknown
+        is_minor:
+          type: boolean
+
+    PersonPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Person"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    Grant:
+      type: object
+      required: [id, person_id, grantee_account_id, granted_by_account_id, role, scopes, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        grantee_account_id:
+          type: string
+        granted_by_account_id:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrantScope"
+        valid_from:
+          type: ["string", "null"]
+          format: date-time
+        expires_at:
+          type: ["string", "null"]
+          format: date-time
+        revoked_at:
+          type: ["string", "null"]
+          format: date-time
+        notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateGrantRequest:
+      type: object
+      required: [grantee_account_id, role]
+      properties:
+        grantee_account_id:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrantScope"
+          description: 细粒度作用域；`viewer` 建议显式限定范围，`agent` 默认仅 `summary:read`
+        valid_from:
+          type: ["string", "null"]
+          format: date-time
+        expires_at:
+          type: ["string", "null"]
+          format: date-time
+        notes:
+          type: string
+
+    GrantPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Grant"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    SourceRef:
+      type: object
+      required: [id, person_id, attribution_role, created_at]
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        attachment_id:
+          type: ["string", "null"]
+        import_job_id:
+          type: ["string", "null"]
+        target_entity_type:
+          type: string
+        target_entity_id:
+          type: string
+        attribution_role:
+          $ref: "#/components/schemas/AttributionRole"
+        page_number:
+          type: ["integer", "null"]
+          minimum: 1
+        bbox_json:
+          type: ["string", "null"]
+          description: 图片或 PDF 页内高亮框选坐标 JSON
+        audio_start_ms:
+          type: ["integer", "null"]
+          minimum: 0
+        audio_end_ms:
+          type: ["integer", "null"]
+          minimum: 0
+        excerpt_label:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    Encounter:
+      type: object
+      required:
+        - id
+        - person_id
+        - encounter_type
+        - title
+        - occurred_at
+        - recorded_at
+        - source_origin
+        - confirmation_status
+        - version
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        source_ref_id:
+          type: ["string", "null"]
+        encounter_type:
+          type: string
+          enum: [outpatient, inpatient, emergency, physical_exam, home_visit, telehealth, self_record, other]
+        title:
+          type: string
+        facility_name:
+          type: string
+        department_name:
+          type: string
+        clinician_name:
+          type: string
+        chief_complaint:
+          type: string
+        summary:
+          type: string
+        body_region:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+          description: 事件发生日（就诊或症状实际发生时间）
+        sampled_at:
+          type: ["string", "null"]
+          format: date-time
+          description: 检测/采样日（如本次就诊含检验采样）
+        recorded_at:
+          type: string
+          format: date-time
+          description: 资料整理/入库日
+        source_origin:
+          type: string
+          enum: [clinician_document, user_manual, device_import, audio_transcript, model_candidate]
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        version:
+          type: integer
+          minimum: 1
+        confirmed_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateEncounterRequest:
+      type: object
+      required: [title, occurred_at]
+      properties:
+        encounter_type:
+          type: string
+          enum: [outpatient, inpatient, emergency, physical_exam, home_visit, telehealth, self_record, other]
+          default: outpatient
+        title:
+          type: string
+        facility_name:
+          type: string
+        department_name:
+          type: string
+        clinician_name:
+          type: string
+        chief_complaint:
+          type: string
+        summary:
+          type: string
+        body_region:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        sampled_at:
+          type: ["string", "null"]
+          format: date-time
+        source_origin:
+          type: string
+          enum: [clinician_document, user_manual, device_import, audio_transcript, model_candidate]
+          default: user_manual
+
+    EncounterPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Encounter"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    ImportJob:
+      type: object
+      required:
+        - id
+        - person_id
+        - job_type
+        - status
+        - name_mismatch_detected
+        - retry_count
+        - compute_provider
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        batch_id:
+          type: ["string", "null"]
+        person_id:
+          type: string
+        encounter_id:
+          type: ["string", "null"]
+        attachment_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        job_type:
+          $ref: "#/components/schemas/ImportJobType"
+        status:
+          $ref: "#/components/schemas/ImportJobStatus"
+        confirmation_status:
+          oneOf:
+            - $ref: "#/components/schemas/ConfirmationStatus"
+            - type: "null"
+          description: 可选派生确认态摘要；任务主状态机以 `status`（`ImportJobStatus`）为准，已发布的结构化记录自身携带 `confirmation_status`
+        candidate_payload:
+          type: object
+          additionalProperties: true
+          description: 待人工核对的结构化候选载荷（模型关闭时为空或仅含手工提交字段）
+        name_mismatch_detected:
+          type: boolean
+          description: 检测到原件姓名与目标 `Person` 不一致时为 true，强制阻断静默发布
+        extracted_patient_name:
+          type: ["string", "null"]
+        warning_flags:
+          type: array
+          items:
+            type: string
+          description: 风险提示列表（如 `name_mismatch`、`ocr_decimal_suspect`、`ocr_unit_suspect`、`missing_ref_range`）
+        error_code:
+          type: ["string", "null"]
+        error_message:
+          type: ["string", "null"]
+        retry_count:
+          type: integer
+          minimum: 0
+        compute_provider:
+          type: string
+          description: 使用的算力提供方；无模型时固定为 `none`
+        confirmed_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateImportMultipartRequest:
+      type: object
+      required: [file, media_kind]
+      properties:
+        file:
+          type: string
+          format: binary
+        media_kind:
+          $ref: "#/components/schemas/MediaKind"
+        job_type:
+          $ref: "#/components/schemas/ImportJobType"
+          default: manual_capture
+        encounter_id:
+          type: ["string", "null"]
+        batch_id:
+          type: ["string", "null"]
+        occurred_at:
+          type: ["string", "null"]
+          format: date-time
+        sampled_at:
+          type: ["string", "null"]
+          format: date-time
+        notes:
+          type: string
+        consent_recorded:
+          type: boolean
+          default: false
+          description: 上传录音文件时必须为 true，表明已取得现场参与者同意
+
+    CreateManualImportRequest:
+      type: object
+      required: [title, occurred_at]
+      properties:
+        encounter_id:
+          type: ["string", "null"]
+        title:
+          type: string
+        notes:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        sampled_at:
+          type: ["string", "null"]
+          format: date-time
+        attribution_role:
+          $ref: "#/components/schemas/AttributionRole"
+          default: patient_self_report
+
+    ConfirmImportRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [confirm, reject]
+        acknowledge_name_mismatch:
+          type: boolean
+          default: false
+          description: 存在人名冲突时必须显式置 true 才允许确认
+        name_mismatch_reason:
+          type: ["string", "null"]
+        occurred_at:
+          type: ["string", "null"]
+          format: date-time
+        sampled_at:
+          type: ["string", "null"]
+          format: date-time
+        sampled_tz:
+          type: ["string", "null"]
+        attribution_role:
+          $ref: "#/components/schemas/AttributionRole"
+        confirmed_payload:
+          type: object
+          additionalProperties: true
+          description: 经人工核对/修订后的正式结构化字段（就诊、观察值、复查等）
+
+    ConfirmImportResponse:
+      type: object
+      required: [import_job, created_source_ref_ids, confirmation_status, updated_at]
+      properties:
+        import_job:
+          $ref: "#/components/schemas/ImportJob"
+        created_source_ref_ids:
+          type: array
+          items:
+            type: string
+        created_encounter_id:
+          type: ["string", "null"]
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        updated_at:
+          type: string
+          format: date-time
+
+    ImportJobPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportJob"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    Observation:
+      type: object
+      required:
+        - id
+        - person_id
+        - category
+        - metric_code
+        - metric_name
+        - body_region
+        - value_raw
+        - unit_raw
+        - sampled_at
+        - sampled_tz
+        - source_device
+        - context_tag
+        - occurred_at
+        - recorded_at
+        - confirmation_status
+        - version
+        - updated_at
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        encounter_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        category:
+          type: string
+        metric_code:
+          type: string
+          example: glucose
+        metric_name:
+          type: string
+          example: 空腹指尖血糖
+        body_region:
+          type: string
+          default: metabolic
+          description: 全身性代谢指标（血糖、尿酸等）归 `metabolic`，不错误归入单一脏器
+        value_raw:
+          type: string
+          example: "6.4"
+        value_num:
+          type: ["number", "null"]
+        unit_raw:
+          type: string
+          example: mmol/L
+        ref_range_raw:
+          type: string
+          description: 报告原始参考范围；原件缺失时保持为空字符串
+        abnormal_flag:
+          $ref: "#/components/schemas/AbnormalFlag"
+        sampled_at:
+          type: string
+          format: date-time
+          description: 检测/采样时间
+        sampled_tz:
+          type: string
+          example: Asia/Shanghai
+        source_device:
+          type: string
+          example: fingerstick_meter
+        context_tag:
+          $ref: "#/components/schemas/ContextTag"
+        dedup_key:
+          type: ["string", "null"]
+          description: 设备/导入精确去重键（与 `(person_id, source_device)` 联合唯一）
+        occurred_at:
+          type: string
+          format: date-time
+          description: 事件发生时间
+        recorded_at:
+          type: string
+          format: date-time
+          description: 资料整理/入库时间
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        notes:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateObservationRequest:
+      type: object
+      required: [category, metric_code, metric_name, value_raw, unit_raw, sampled_at, sampled_tz, source_device]
+      properties:
+        encounter_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        category:
+          type: string
+        metric_code:
+          type: string
+        metric_name:
+          type: string
+        body_region:
+          type: string
+          default: metabolic
+        value_raw:
+          type: string
+        value_num:
+          type: ["number", "null"]
+        unit_raw:
+          type: string
+        ref_range_raw:
+          type: string
+          default: ""
+        abnormal_flag:
+          $ref: "#/components/schemas/AbnormalFlag"
+          default: unknown
+        sampled_at:
+          type: string
+          format: date-time
+        sampled_tz:
+          type: string
+        source_device:
+          type: string
+        context_tag:
+          $ref: "#/components/schemas/ContextTag"
+          default: unknown
+        dedup_key:
+          type: ["string", "null"]
+        occurred_at:
+          type: ["string", "null"]
+          format: date-time
+        notes:
+          type: string
+
+    ObservationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Observation"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    MedicationPlan:
+      type: object
+      required:
+        - id
+        - person_id
+        - medication_name
+        - dose_amount
+        - dose_unit
+        - route
+        - frequency_type
+        - is_prescription
+        - status
+        - start_date
+        - occurred_at
+        - recorded_at
+        - confirmation_status
+        - version
+        - updated_at
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        encounter_id:
+          type: ["string", "null"]
+        condition_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        medication_name:
+          type: string
+        dose_amount:
+          type: string
+        dose_unit:
+          type: string
+        route:
+          type: string
+          default: oral
+        frequency_type:
+          type: string
+          enum: [daily, weekly, prn, custom]
+        schedule:
+          type: object
+          additionalProperties: true
+        instructions:
+          type: string
+        prescriber_name:
+          type: string
+        is_prescription:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/MedicationPlanStatus"
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: ["string", "null"]
+          format: date
+        stopped_at:
+          type: ["string", "null"]
+          format: date-time
+        stop_reason:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        recorded_at:
+          type: string
+          format: date-time
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        version:
+          type: integer
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateMedicationPlanRequest:
+      type: object
+      required: [medication_name, dose_amount, dose_unit, frequency_type, start_date]
+      properties:
+        encounter_id:
+          type: ["string", "null"]
+        condition_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        medication_name:
+          type: string
+        dose_amount:
+          type: string
+        dose_unit:
+          type: string
+        route:
+          type: string
+          default: oral
+        frequency_type:
+          type: string
+          enum: [daily, weekly, prn, custom]
+        schedule:
+          type: object
+          additionalProperties: true
+        instructions:
+          type: string
+        prescriber_name:
+          type: string
+        is_prescription:
+          type: boolean
+          default: true
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: ["string", "null"]
+          format: date
+        occurred_at:
+          type: ["string", "null"]
+          format: date-time
+
+    UpdateMedicationPlanRequest:
+      type: object
+      properties:
+        status:
+          $ref: "#/components/schemas/MedicationPlanStatus"
+        dose_amount:
+          type: string
+        dose_unit:
+          type: string
+        schedule:
+          type: object
+          additionalProperties: true
+        instructions:
+          type: string
+        end_date:
+          type: ["string", "null"]
+          format: date
+        stopped_at:
+          type: ["string", "null"]
+          format: date-time
+        stop_reason:
+          type: string
+        change_reason:
+          type: string
+          description: 写入 `revisions` 的变更原因，保留修订前历史版本
+
+    MedicationPlanPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MedicationPlan"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    DoseEvent:
+      type: object
+      required:
+        - id
+        - person_id
+        - medication_plan_id
+        - status
+        - occurred_at
+        - recorded_at
+        - confirmation_status
+        - version
+        - updated_at
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        medication_plan_id:
+          type: string
+        source_ref_id:
+          type: ["string", "null"]
+        scheduled_time:
+          type: ["string", "null"]
+          format: date-time
+        actual_time:
+          type: ["string", "null"]
+          format: date-time
+        actual_dose:
+          type: string
+        actual_dose_unit:
+          type: string
+        status:
+          $ref: "#/components/schemas/DoseStatus"
+        snoozed_until:
+          type: ["string", "null"]
+          format: date-time
+        notes:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        recorded_at:
+          type: string
+          format: date-time
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        version:
+          type: integer
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateDoseEventRequest:
+      type: object
+      required: [medication_plan_id, status]
+      properties:
+        medication_plan_id:
+          type: string
+        scheduled_time:
+          type: ["string", "null"]
+          format: date-time
+        actual_time:
+          type: ["string", "null"]
+          format: date-time
+        actual_dose:
+          type: string
+        actual_dose_unit:
+          type: string
+        status:
+          $ref: "#/components/schemas/DoseStatus"
+        snoozed_until:
+          type: ["string", "null"]
+          format: date-time
+        notes:
+          type: string
+        occurred_at:
+          type: ["string", "null"]
+          format: date-time
+
+    DoseEventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DoseEvent"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    FollowUp:
+      type: object
+      required:
+        - id
+        - person_id
+        - title
+        - date_source
+        - status
+        - occurred_at
+        - recorded_at
+        - confirmation_status
+        - version
+        - updated_at
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        encounter_id:
+          type: ["string", "null"]
+        condition_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        completed_encounter_id:
+          type: ["string", "null"]
+        completed_attachment_id:
+          type: ["string", "null"]
+        title:
+          type: string
+        description:
+          type: string
+        body_region:
+          type: string
+        due_date:
+          type: ["string", "null"]
+          format: date
+        date_source:
+          $ref: "#/components/schemas/FollowUpDateSource"
+        status:
+          $ref: "#/components/schemas/FollowUpStatus"
+        occurred_at:
+          type: string
+          format: date-time
+        recorded_at:
+          type: string
+          format: date-time
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        version:
+          type: integer
+          minimum: 1
+        completed_at:
+          type: ["string", "null"]
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateFollowUpRequest:
+      type: object
+      required: [title, date_source]
+      properties:
+        encounter_id:
+          type: ["string", "null"]
+        condition_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        title:
+          type: string
+        description:
+          type: string
+        body_region:
+          type: string
+        due_date:
+          type: ["string", "null"]
+          format: date
+        date_source:
+          $ref: "#/components/schemas/FollowUpDateSource"
+        occurred_at:
+          type: ["string", "null"]
+          format: date-time
+
+    UpdateFollowUpRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        due_date:
+          type: ["string", "null"]
+          format: date
+        date_source:
+          $ref: "#/components/schemas/FollowUpDateSource"
+        status:
+          $ref: "#/components/schemas/FollowUpStatus"
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        completed_encounter_id:
+          type: ["string", "null"]
+        completed_attachment_id:
+          type: ["string", "null"]
+
+    FollowUpPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FollowUp"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CareGoal:
+      type: object
+      required:
+        - id
+        - person_id
+        - category
+        - title
+        - is_medical_order
+        - status
+        - occurred_at
+        - recorded_at
+        - confirmation_status
+        - version
+        - updated_at
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        condition_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        category:
+          $ref: "#/components/schemas/CareGoalCategory"
+        title:
+          type: string
+        agreed_action:
+          type: string
+        responsible_label:
+          type: string
+        next_review_at:
+          type: ["string", "null"]
+          format: date-time
+        progress_note:
+          type: string
+        is_medical_order:
+          type: boolean
+          description: 仅在存在明确医生依据时可为 true；无医生依据的饮食忌口或家庭约定恒为 false
+        status:
+          $ref: "#/components/schemas/CareGoalStatus"
+        occurred_at:
+          type: string
+          format: date-time
+        recorded_at:
+          type: string
+          format: date-time
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        version:
+          type: integer
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateCareGoalRequest:
+      type: object
+      required: [title, category]
+      properties:
+        condition_id:
+          type: ["string", "null"]
+        source_ref_id:
+          type: ["string", "null"]
+        category:
+          $ref: "#/components/schemas/CareGoalCategory"
+        title:
+          type: string
+        agreed_action:
+          type: string
+        responsible_label:
+          type: string
+        next_review_at:
+          type: ["string", "null"]
+          format: date-time
+        progress_note:
+          type: string
+        is_medical_order:
+          type: boolean
+          default: false
+
+    UpdateCareGoalRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        agreed_action:
+          type: string
+        responsible_label:
+          type: string
+        next_review_at:
+          type: ["string", "null"]
+          format: date-time
+        progress_note:
+          type: string
+        status:
+          $ref: "#/components/schemas/CareGoalStatus"
+
+    CareGoalPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CareGoal"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    TimelineItem:
+      type: object
+      required:
+        - id
+        - person_id
+        - item_type
+        - title
+        - occurred_at
+        - recorded_at
+        - confirmation_status
+        - updated_at
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        item_type:
+          type: string
+          enum: [encounter, observation, condition, medication_plan, dose_event, follow_up, care_goal]
+        title:
+          type: string
+        summary:
+          type: string
+        body_region:
+          type: string
+        source_ref_id:
+          type: ["string", "null"]
+        attachment_id:
+          type: ["string", "null"]
+        attribution_role:
+          oneOf:
+            - $ref: "#/components/schemas/AttributionRole"
+            - type: "null"
+        occurred_at:
+          type: string
+          format: date-time
+        sampled_at:
+          type: ["string", "null"]
+          format: date-time
+        sampled_tz:
+          type: ["string", "null"]
+        recorded_at:
+          type: string
+          format: date-time
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        updated_at:
+          type: string
+          format: date-time
+
+    TimelinePage:
+      type: object
+      required: [person_id, items]
+      properties:
+        person_id:
+          type: string
+        data_as_of:
+          type: ["string", "null"]
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineItem"
+        next_cursor:
+          type: ["string", "null"]
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    ClinicalSummaryResponse:
+      type: object
+      required:
+        - person_id
+        - from
+        - to
+        - has_data
+        - confirmation_status
+        - active_medication_plans
+        - recent_dose_events
+        - abnormal_observations
+        - upcoming_follow_ups
+        - updated_at
+      properties:
+        person_id:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+        data_as_of:
+          type: ["string", "null"]
+          format: date-time
+        has_data:
+          type: boolean
+          description: 为 false 时界面仅显示中性「暂无资料」，严禁标健康绿灯
+        source_ref_id:
+          type: ["string", "null"]
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+          description: 摘要默认仅汇总 `confirmed` 事实
+        active_medication_plans:
+          type: array
+          items:
+            $ref: "#/components/schemas/MedicationPlan"
+        recent_dose_events:
+          type: array
+          items:
+            $ref: "#/components/schemas/DoseEvent"
+        abnormal_observations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Observation"
+        upcoming_follow_ups:
+          type: array
+          items:
+            $ref: "#/components/schemas/FollowUp"
+        symptoms_and_notes:
+          type: array
+          items:
+            type: object
+            required: [occurred_at, summary, attribution_role]
+            properties:
+              occurred_at:
+                type: string
+                format: date-time
+              summary:
+                type: string
+              source_ref_id:
+                type: ["string", "null"]
+              attribution_role:
+                $ref: "#/components/schemas/AttributionRole"
+        questions_for_doctor:
+          type: array
+          items:
+            type: string
+        updated_at:
+          type: string
+          format: date-time
+
+    ExportPersonRequest:
+      type: object
+      properties:
+        format:
+          type: string
+          enum: [json_bundle, zip_archive]
+          default: zip_archive
+        include_attachments:
+          type: boolean
+          default: true
+        include_medication_history:
+          type: boolean
+          default: true
+          description: 处方计划与实际执行记录分别导出
+        from:
+          type: ["string", "null"]
+        to:
+          type: ["string", "null"]
+
+    ExportAttachmentManifestItem:
+      type: object
+      required: [attachment_id, original_filename, sha256, size_bytes]
+      properties:
+        attachment_id:
+          type: string
+        original_filename:
+          type: string
+        mime_type:
+          type: string
+        sha256:
+          type: string
+        size_bytes:
+          type: integer
+          minimum: 0
+        archive_path:
+          type: string
+
+    ExportPersonResponse:
+      type: object
+      required:
+        - export_id
+        - person_id
+        - generated_at
+        - confirmation_status
+        - attachment_manifest
+        - record_counts
+        - updated_at
+      properties:
+        export_id:
+          type: string
+        person_id:
+          type: string
+        source_ref_id:
+          type: ["string", "null"]
+        confirmation_status:
+          $ref: "#/components/schemas/ConfirmationStatus"
+        generated_at:
+          type: string
+          format: date-time
+        schema_version:
+          type: string
+        attachment_manifest:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportAttachmentManifestItem"
+        record_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        updated_at:
+          type: string
+          format: date-time

@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 860" width="420" height="860" role="img" aria-label="OwnCore.Health 手机采集首页低保真线框图">
+  <defs>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+      .t-h1 { font-size: 16px; font-weight: 700; fill: #0F172A; }
+      .t-h2 { font-size: 14px; font-weight: 700; fill: #0F172A; }
+      .t-body { font-size: 12px; font-weight: 500; fill: #0F172A; }
+      .t-sub { font-size: 11px; fill: #475569; }
+      .t-xs { font-size: 10px; fill: #64748B; }
+      .t-teal { font-size: 11px; font-weight: 600; fill: #0F766E; }
+      .t-amber { font-size: 11px; font-weight: 600; fill: #B45309; }
+      .t-red { font-size: 11px; font-weight: 600; fill: #B91C1C; }
+      .t-muted { font-size: 11px; font-weight: 600; fill: #475569; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="420" height="860" fill="#E2E8F0"/>
+
+  <!-- Android Phone Frame -->
+  <rect x="12" y="10" width="396" height="840" rx="28" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2"/>
+  <!-- Top Speaker Pill -->
+  <rect x="176" y="18" width="68" height="5" rx="2.5" fill="#CBD5E1"/>
+
+  <!-- Android Status Bar -->
+  <text x="30" y="38" class="t-xs" font-weight="600" fill="#0F172A">09:42</text>
+  <text x="150" y="38" class="t-xs" fill="#475569">OwnCore.Health · 移动网页</text>
+  <!-- Signal / Battery simple geometric icons -->
+  <rect x="332" y="32" width="3" height="6" rx="1" fill="#475569"/>
+  <rect x="337" y="30" width="3" height="8" rx="1" fill="#475569"/>
+  <rect x="342" y="28" width="3" height="10" rx="1" fill="#475569"/>
+  <rect x="352" y="29" width="20" height="9" rx="2" fill="none" stroke="#475569" stroke-width="1.2"/>
+  <rect x="354" y="31" width="13" height="5" rx="1" fill="#0F766E"/>
+  <rect x="373" y="31.5" width="2" height="4" rx="0.5" fill="#475569"/>
+  <line x1="20" y1="45" x2="400" y2="45" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- 1. Top Prominent Person Selector -->
+  <g id="person-selector">
+    <rect x="24" y="54" width="372" height="66" rx="12" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+    <!-- Avatar Circle -->
+    <circle cx="52" cy="87" r="18" fill="#0F766E"/>
+    <text x="52" y="92" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">林</text>
+    <!-- Current Person Info -->
+    <text x="80" y="81" class="t-h1">正在记录：林明远</text>
+    <text x="80" y="101" class="t-sub">本人（owner）· 更新至 2026-10-18</text>
+    <!-- Switch Profile Button -->
+    <rect x="294" y="69" width="90" height="36" rx="8" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.5"/>
+    <path d="M304 83 h10 l-3 -3 M314 91 h-10 l3 3" fill="none" stroke="#0F766E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="320" y="91" class="t-teal">切换档案</text>
+  </g>
+  <!-- Switch hint caption -->
+  <text x="28" y="133" class="t-xs">提示：每次上传前锁定当前档案；可切换至「林小禾（受监护儿童）」</text>
+
+  <!-- 2. Explicit Network / Upload Status Bar -->
+  <g id="network-status">
+    <rect x="24" y="141" width="372" height="62" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+    <!-- Row 1: Connected + Offline Pending Count -->
+    <circle cx="40" cy="160" r="5" fill="#0F766E"/>
+    <path d="M37.5 160 l1.8 1.8 l3.5 -3.6" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/>
+    <text x="52" y="164" class="t-teal">已连接本地 healthd</text>
+    <text x="166" y="164" class="t-xs">受控 HTTPS · 已同步 2 项</text>
+    <!-- Unuploaded badge -->
+    <rect x="302" y="149" width="84" height="22" rx="11" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.2"/>
+    <path d="M312 163 h10 M313 156 l8 8" fill="none" stroke="#B45309" stroke-width="1.4" stroke-linecap="round"/>
+    <text x="328" y="164" class="t-amber" font-size="10.5">未上传 1</text>
+    <!-- Row 2: Explicit offline rule -->
+    <rect x="32" y="175" width="356" height="22" rx="5" fill="#FFFBEB"/>
+    <polygon points="44,180 50,192 38,192" fill="none" stroke="#B45309" stroke-width="1.3"/>
+    <text x="44" y="190" text-anchor="middle" font-size="8" font-weight="700" fill="#B45309">!</text>
+    <text x="56" y="190" class="t-amber" font-size="10.5">断网时显式提示「未上传」，绝不冒充已保存，支持幂等重试</text>
+  </g>
+
+  <!-- 3. Three Fixed Primary Quick-Entry Buttons -->
+  <g id="quick-entries">
+    <text x="26" y="222" class="t-h2">固定快捷采集入口（无需现场填长表）</text>
+
+    <!-- Button 1: 拍资料 -->
+    <rect x="24" y="232" width="118" height="122" rx="12" fill="#FFFFFF" stroke="#0F766E" stroke-width="2"/>
+    <rect x="63" y="246" width="40" height="32" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+    <circle cx="83" cy="263" r="7" fill="none" stroke="#0F766E" stroke-width="1.6"/>
+    <rect x="75" y="242" width="16" height="5" rx="2" fill="#0F766E"/>
+    <text x="83" y="301" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">拍资料</text>
+    <text x="83" y="319" text-anchor="middle" class="t-xs">报告 / 处方 / 录音</text>
+    <rect x="36" y="328" width="94" height="18" rx="9" fill="#F0FDFA"/>
+    <text x="83" y="340" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0F766E">归入同次就诊</text>
+
+    <!-- Button 2: 记数值 -->
+    <rect x="151" y="232" width="118" height="122" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="190" y="246" width="40" height="32" rx="7" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+    <polyline points="196,269 204,261 212,265 223,253" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="210" y="301" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">记数值</text>
+    <text x="210" y="319" text-anchor="middle" class="t-xs">血糖 / 尿酸 / 心率</text>
+    <rect x="163" y="328" width="94" height="18" rx="9" fill="#F1F5F9"/>
+    <text x="210" y="340" text-anchor="middle" font-size="9.5" fill="#475569">原单位与场景</text>
+
+    <!-- Button 3: 记用药 -->
+    <rect x="278" y="232" width="118" height="122" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="317" y="246" width="40" height="32" rx="7" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+    <rect x="326" y="256" width="22" height="11" rx="5.5" fill="none" stroke="#0F766E" stroke-width="1.6"/>
+    <line x1="337" y1="256" x2="337" y2="267" stroke="#0F766E" stroke-width="1.5"/>
+    <text x="337" y="301" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">记用药</text>
+    <text x="337" y="319" text-anchor="middle" class="t-xs">已用 / 跳过 / 补记</text>
+    <rect x="290" y="328" width="94" height="18" rx="9" fill="#F1F5F9"/>
+    <text x="337" y="340" text-anchor="middle" font-size="9.5" fill="#475569">未打卡=未知</text>
+  </g>
+
+  <!-- Encounter Context Strip -->
+  <rect x="24" y="364" width="372" height="32" rx="8" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+  <circle cx="40" cy="380" r="4" fill="#0F766E"/>
+  <text x="50" y="384" class="t-sub" font-weight="600">当前挂载就诊：2026-10-18 内科复诊</text>
+  <text x="314" y="384" class="t-teal" font-size="10.5">新建就诊 ›</text>
+
+  <!-- 4. Recent Capture Queue -->
+  <g id="capture-queue">
+    <text x="26" y="418" class="t-h2">最近提交与核对队列（林明远）</text>
+    <text x="310" y="418" class="t-xs">共 4 项 · 按时间</text>
+
+    <!-- Queue Item 1: 未上传 -->
+    <rect x="24" y="428" width="372" height="66" rx="10" fill="#FFFFFF" stroke="#B91C1C" stroke-width="1.4"/>
+    <rect x="34" y="441" width="30" height="30" rx="7" fill="#FEF2F2"/>
+    <path d="M42 460 h14 M43 450 l12 12" fill="none" stroke="#B91C1C" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="72" y="449" class="t-body" font-weight="700">门诊检验单_2张照片.jpg</text>
+    <text x="72" y="467" class="t-xs">10-18 09:38 · 断网暂存，未提交服务端</text>
+    <text x="72" y="483" font-size="10" fill="#B91C1C">幂等键已就绪 · 联网后点击重试不重复</text>
+    <!-- Status Badge -->
+    <rect x="296" y="438" width="90" height="22" rx="11" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1"/>
+    <text x="341" y="453" text-anchor="middle" class="t-red" font-size="10.5">✕ 未上传</text>
+    <rect x="310" y="466" width="76" height="20" rx="5" fill="#FFFFFF" stroke="#B91C1C" stroke-width="1"/>
+    <text x="348" y="480" text-anchor="middle" font-size="10" font-weight="600" fill="#B91C1C">重试上传</text>
+
+    <!-- Queue Item 2: 待核对 -->
+    <rect x="24" y="502" width="372" height="62" rx="10" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1.4"/>
+    <rect x="34" y="516" width="30" height="30" rx="7" fill="#FFFBEB"/>
+    <polygon points="49,522 57,538 41,538" fill="none" stroke="#B45309" stroke-width="1.5"/>
+    <text x="49" y="536" text-anchor="middle" font-size="9" font-weight="700" fill="#B45309">!</text>
+    <text x="72" y="523" class="t-body" font-weight="700">生化检验报告.pdf + 录音</text>
+    <text x="72" y="540" class="t-xs">10-18 09:15 · 含人名冲突与 2 项读数存疑</text>
+    <text x="72" y="555" font-size="10" fill="#B45309">需人工对照原件核对后方可发布</text>
+    <rect x="296" y="512" width="90" height="22" rx="11" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1"/>
+    <text x="341" y="527" text-anchor="middle" class="t-amber" font-size="10.5">! 待核对</text>
+    <text x="314" y="552" class="t-teal" font-size="10.5">去核对 ›</text>
+
+    <!-- Queue Item 3: 已确认 -->
+    <rect x="24" y="572" width="372" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2"/>
+    <rect x="34" y="585" width="30" height="30" rx="7" fill="#F0FDFA"/>
+    <path d="M43 600 l4 4 l8 -8" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="72" y="593" class="t-body" font-weight="700">空腹指尖血糖 6.4 mmol/L</text>
+    <text x="72" y="610" class="t-xs">10-18 07:20 · 场景：空腹 · 家用血糖仪</text>
+    <text x="72" y="623" class="t-xs">已归入代谢专区 · 随时可回看记录</text>
+    <rect x="296" y="582" width="90" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+    <text x="341" y="597" text-anchor="middle" class="t-teal" font-size="10.5">✓ 已确认</text>
+
+    <!-- Queue Item 4: 未打卡=未知 -->
+    <rect x="24" y="638" width="372" height="56" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2"/>
+    <rect x="34" y="650" width="30" height="30" rx="7" fill="#F1F5F9"/>
+    <line x1="43" y1="665" x2="55" y2="665" stroke="#64748B" stroke-width="2" stroke-linecap="round"/>
+    <text x="72" y="658" class="t-body" font-weight="700">晚间用药：二甲双胍缓释片</text>
+    <text x="72" y="675" class="t-xs">10-17 20:00 计划 · 未打卡记「未知」≠漏服</text>
+    <rect x="296" y="647" width="90" height="22" rx="11" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="341" y="662" text-anchor="middle" class="t-muted" font-size="10.5">— 未知</text>
+    <text x="314" y="684" class="t-teal" font-size="10.5">去补记 ›</text>
+  </g>
+
+  <!-- 5. Lock-Screen Privacy Note -->
+  <g id="privacy-banner">
+    <rect x="24" y="704" width="372" height="58" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="4 3"/>
+    <!-- Lock Icon -->
+    <rect x="38" y="726" width="16" height="13" rx="2.5" fill="none" stroke="#0F172A" stroke-width="1.6"/>
+    <path d="M42 726 v-4 a4 4 0 0 1 8 0 v4" fill="none" stroke="#0F172A" stroke-width="1.6"/>
+    <text x="64" y="726" class="t-body" font-weight="700">隐私提示：通知与锁屏隐藏具体病情</text>
+    <text x="64" y="744" class="t-xs">锁屏仅提示「有 1 条健康待办」，绝不暴露病名、药名与数值</text>
+    <text x="64" y="756" class="t-xs">注：M1/M2 为移动网页采集，Android 原生通知在 M3 验收</text>
+  </g>
+
+  <!-- 6. Bottom Navigation Bar -->
+  <g id="bottom-nav">
+    <rect x="14" y="772" width="392" height="66" rx="0" fill="#FFFFFF"/>
+    <line x1="14" y1="772" x2="406" y2="772" stroke="#E2E8F0" stroke-width="1.2"/>
+    <!-- Tab 1 Active -->
+    <rect x="28" y="780" width="84" height="46" rx="8" fill="#F0FDFA"/>
+    <circle cx="70" cy="795" r="5" fill="#0F766E"/>
+    <text x="70" y="817" text-anchor="middle" class="t-teal">采集</text>
+    <!-- Tab 2 -->
+    <rect x="155" y="790" width="12" height="10" rx="2" fill="none" stroke="#64748B" stroke-width="1.5"/>
+    <text x="161" y="817" text-anchor="middle" class="t-sub">待办</text>
+    <!-- Tab 3 -->
+    <line x1="248" y1="792" x2="262" y2="792" stroke="#64748B" stroke-width="1.5"/>
+    <line x1="248" y1="798" x2="262" y2="798" stroke="#64748B" stroke-width="1.5"/>
+    <text x="255" y="817" text-anchor="middle" class="t-sub">记录</text>
+    <!-- Tab 4 -->
+    <circle cx="348" cy="794" r="5" fill="none" stroke="#64748B" stroke-width="1.5"/>
+    <text x="348" y="817" text-anchor="middle" class="t-sub">档案</text>
+    <!-- Bottom gesture bar -->
+    <rect x="160" y="836" width="100" height="4" rx="2" fill="#94A3B8"/>
+  </g>
+</svg>

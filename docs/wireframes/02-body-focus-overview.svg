@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820" role="img" aria-label="OwnCore.Health 桌面端身体关注总览低保真线框图">
+  <defs>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+      .t-h1 { font-size: 16px; font-weight: 700; fill: #0F172A; }
+      .t-h2 { font-size: 14px; font-weight: 700; fill: #0F172A; }
+      .t-h3 { font-size: 13px; font-weight: 700; fill: #0F172A; }
+      .t-body { font-size: 12px; fill: #0F172A; }
+      .t-sub { font-size: 11px; fill: #475569; }
+      .t-xs { font-size: 10px; fill: #64748B; }
+      .t-teal { font-size: 11px; font-weight: 600; fill: #0F766E; }
+      .t-amber { font-size: 11px; font-weight: 600; fill: #B45309; }
+      .t-red { font-size: 11px; font-weight: 600; fill: #B91C1C; }
+      .t-muted { font-size: 11px; font-weight: 600; fill: #475569; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1280" height="820" fill="#F8FAFC"/>
+
+  <!-- Top Navigation Header -->
+  <rect x="0" y="0" width="1280" height="56" fill="#FFFFFF"/>
+  <line x1="0" y1="56" x2="1280" y2="56" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Brand -->
+  <rect x="18" y="14" width="28" height="28" rx="7" fill="#0F766E"/>
+  <path d="M26 28 h12 M32 22 v12" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="54" y="33" font-size="15" font-weight="700" fill="#0F172A">OwnCore.Health</text>
+
+  <!-- Main Nav Tabs -->
+  <rect x="200" y="11" width="92" height="34" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+  <text x="246" y="32" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F766E">身体关注</text>
+  <text x="334" y="32" text-anchor="middle" font-size="12.5" fill="#475569">日常照护</text>
+  <text x="424" y="32" text-anchor="middle" font-size="12.5" fill="#475569">原件核对</text>
+  <text x="520" y="32" text-anchor="middle" font-size="12.5" fill="#475569">就医摘要导出</text>
+
+  <!-- Prominent Context Banner: Who & Data-as-of -->
+  <rect x="752" y="10" width="388" height="36" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.4"/>
+  <circle cx="772" cy="28" r="10" fill="#0F766E"/>
+  <text x="772" y="32" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">林</text>
+  <text x="790" y="32" font-size="12" font-weight="700" fill="#0F172A">正在查看：林明远 · 资料更新至 2026-10-18</text>
+
+  <!-- Switch Member CTA -->
+  <rect x="1150" y="10" width="114" height="36" rx="8" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.5"/>
+  <text x="1207" y="32" text-anchor="middle" class="t-teal" font-size="12">切换成员 ▾</text>
+
+  <!-- ==================== LEFT SIDEBAR ==================== -->
+  <rect x="16" y="68" width="268" height="642" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Member Card -->
+  <rect x="28" y="80" width="244" height="96" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <circle cx="56" cy="108" r="16" fill="#0F766E"/>
+  <text x="56" y="113" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">林</text>
+  <text x="80" y="103" class="t-h2">林明远</text>
+  <rect x="132" y="89" width="76" height="18" rx="9" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="170" y="102" text-anchor="middle" font-size="10" font-weight="600" fill="#0F766E">本人 / owner</text>
+  <text x="80" y="121" class="t-xs">资料截至：2026-10-18</text>
+  <line x1="38" y1="136" x2="262" y2="136" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="40" y="154" class="t-xs">已授权成员可切换：</text>
+  <text x="40" y="169" class="t-teal" font-size="10.5">→ 林小禾（儿童 · guardian）</text>
+
+  <!-- Status Legend (Icon + Text, color NEVER sole signal) -->
+  <rect x="28" y="186" width="244" height="66" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="38" y="202" class="t-xs" font-weight="700" fill="#0F172A">状态图例（图标 + 文字，非纯颜色）</text>
+  <!-- 4 Legend Items -->
+  <circle cx="44" cy="219" r="4" fill="#0F766E"/>
+  <text x="54" y="223" class="t-teal" font-size="10.5">有关联记录</text>
+  <circle cx="152" cy="219" r="4.5" fill="none" stroke="#B45309" stroke-width="1.4"/>
+  <path d="M152 216.5 v2.8 l2 1.2" fill="none" stroke="#B45309" stroke-width="1.2"/>
+  <text x="162" y="223" class="t-amber" font-size="10.5">需复查</text>
+  <polygon points="44,234 49,243 39,243" fill="none" stroke="#B91C1C" stroke-width="1.3"/>
+  <text x="54" y="242" class="t-red" font-size="10.5">报告标注异常</text>
+  <line x1="147" y1="239" x2="157" y2="239" stroke="#64748B" stroke-width="2"/>
+  <text x="162" y="242" class="t-muted" font-size="10.5">暂无资料</text>
+
+  <!-- Clickable Body System List -->
+  <text x="30" y="274" class="t-h3">身体区域与系统列表（独立可点）</text>
+
+  <!-- Row 1: Metabolic (Selected) -->
+  <rect x="28" y="284" width="244" height="48" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.8"/>
+  <rect x="28" y="284" width="5" height="48" rx="2" fill="#0F766E"/>
+  <text x="42" y="304" class="t-body" font-weight="700">代谢专区（全身）</text>
+  <text x="42" y="321" class="t-xs">血糖 / 尿酸 · 2 项异常</text>
+  <rect x="166" y="297" width="98" height="22" rx="11" fill="#FEF2F2" stroke="#FCA5A5"/>
+  <text x="215" y="312" text-anchor="middle" class="t-red" font-size="10">▲ 报告标注异常</text>
+
+  <!-- Row 2: Neck / Thyroid -->
+  <rect x="28" y="340" width="244" height="48" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="42" y="360" class="t-body" font-weight="700">颈部 / 甲状腺</text>
+  <text x="42" y="377" class="t-xs">结节随访 · 10-25 到期</text>
+  <rect x="184" y="353" width="80" height="22" rx="11" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="224" y="368" text-anchor="middle" class="t-amber" font-size="10">◷ 需复查</text>
+
+  <!-- Row 3: Cardiovascular -->
+  <rect x="28" y="396" width="244" height="48" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="42" y="416" class="t-body" font-weight="700">心血管与血压</text>
+  <text x="42" y="433" class="t-xs">近期内科复诊记录</text>
+  <rect x="174" y="409" width="90" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="219" y="424" text-anchor="middle" class="t-teal" font-size="10">● 有关联记录</text>
+
+  <!-- Row 4: Digestive -->
+  <rect x="28" y="452" width="244" height="48" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="42" y="472" class="t-body" font-weight="700">消化系统</text>
+  <text x="42" y="489" class="t-xs">2026-07 体检肝功记录</text>
+  <rect x="174" y="465" width="90" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="219" y="480" text-anchor="middle" class="t-teal" font-size="10">● 有关联记录</text>
+
+  <!-- Row 5: Respiratory (No data - neutral gray) -->
+  <rect x="28" y="508" width="244" height="44" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="42" y="534" class="t-body" fill="#475569">呼吸系统</text>
+  <rect x="184" y="519" width="80" height="22" rx="11" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="224" y="534" text-anchor="middle" class="t-muted" font-size="10">— 暂无资料</text>
+
+  <!-- Row 6: Urinary (No data - neutral gray) -->
+  <rect x="28" y="560" width="244" height="44" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="42" y="586" class="t-body" fill="#475569">泌尿与肾脏</text>
+  <rect x="184" y="571" width="80" height="22" rx="11" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="224" y="586" text-anchor="middle" class="t-muted" font-size="10">— 暂无资料</text>
+
+  <!-- Row 7: Musculoskeletal (No data - neutral gray) -->
+  <rect x="28" y="612" width="244" height="44" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="42" y="638" class="t-body" fill="#475569">骨骼与关节</text>
+  <rect x="184" y="623" width="80" height="22" rx="11" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="224" y="638" text-anchor="middle" class="t-muted" font-size="10">— 暂无资料</text>
+
+  <!-- Safety Rule Note -->
+  <rect x="28" y="666" width="244" height="32" rx="6" fill="#F1F5F9"/>
+  <text x="36" y="680" class="t-xs">安全红线：缺失资料仅标中性灰「暂无资料」</text>
+  <text x="36" y="693" class="t-xs">绝不渲染“健康绿灯”</text>
+
+  <!-- ==================== CENTER PANE: 2D SVG BODY + METABOLIC ZONE ==================== -->
+  <rect x="296" y="68" width="472" height="642" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="314" y="94" class="t-h1">身体关注｜当前关注</text>
+  <text x="314" y="113" class="t-sub">2D SVG 正反面示意图 + 独立代谢专区（点击：为何提示 → 何时谁记录 → 哪份原件）</text>
+
+  <!-- 2D Body Diagram Container -->
+  <rect x="312" y="126" width="440" height="400" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+
+  <!-- View Labels -->
+  <text x="466" y="148" text-anchor="middle" class="t-sub" font-weight="700">正面视图（Front）</text>
+  <text x="598" y="148" text-anchor="middle" class="t-sub" font-weight="700">背面视图（Back）</text>
+  <line x1="532" y1="142" x2="532" y2="486" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4 4"/>
+
+  <!-- Geometric 2D Front Silhouette (centered x=466) -->
+  <g id="body-front" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.8" stroke-linejoin="round">
+    <!-- Head -->
+    <circle cx="466" cy="184" r="18"/>
+    <!-- Neck -->
+    <rect x="459" y="202" width="14" height="14" rx="4"/>
+    <!-- Torso -->
+    <path d="M440 218 Q466 212 492 218 L488 336 Q466 344 444 336 Z"/>
+    <!-- Left & Right Arms -->
+    <path d="M440 220 L424 316 Q424 323 431 323 L438 320 L444 252"/>
+    <path d="M492 220 L508 316 Q508 323 501 323 L494 320 L488 252"/>
+    <!-- Left & Right Legs -->
+    <path d="M444 336 L440 468 Q440 476 451 476 L458 476 L464 358"/>
+    <path d="M488 336 L492 468 Q492 476 481 476 L474 476 L468 358"/>
+  </g>
+
+  <!-- Geometric 2D Back Silhouette (centered x=598) -->
+  <g id="body-back" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.8" stroke-linejoin="round">
+    <!-- Head -->
+    <circle cx="598" cy="184" r="18"/>
+    <!-- Neck -->
+    <rect x="591" y="202" width="14" height="14" rx="4"/>
+    <!-- Torso -->
+    <path d="M572 218 Q598 212 624 218 L620 336 Q598 344 576 336 Z"/>
+    <!-- Spine subtle wireframe line -->
+    <line x1="598" y1="216" x2="598" y2="334" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <!-- Arms -->
+    <path d="M572 220 L556 316 Q556 323 563 323 L570 320 L576 252"/>
+    <path d="M624 220 L640 316 Q640 323 633 323 L626 320 L620 252"/>
+    <!-- Legs -->
+    <path d="M576 336 L572 468 Q572 476 583 476 L590 476 L596 358"/>
+    <path d="M620 336 L624 468 Q624 476 613 476 L606 476 L600 358"/>
+  </g>
+
+  <!-- Front Hotspots & Leader Callouts (Left side x=318..422) -->
+  <!-- Hotspot 1: Thyroid (Amber - Review Due) -->
+  <circle cx="466" cy="210" r="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+  <text x="466" y="214" text-anchor="middle" font-size="10" font-weight="700" fill="#B45309">◷</text>
+  <polyline points="456,210 434,210 422,202" fill="none" stroke="#B45309" stroke-width="1.2"/>
+  <rect x="318" y="186" width="104" height="32" rx="6" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.3"/>
+  <text x="326" y="200" font-size="10.5" font-weight="700" fill="#0F172A">颈部 / 甲状腺</text>
+  <text x="326" y="213" font-size="9.5" font-weight="600" fill="#B45309">◷ 需复查</text>
+
+  <!-- Hotspot 2: Cardiovascular (Teal - Recorded) -->
+  <circle cx="472" cy="256" r="9" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.8"/>
+  <circle cx="472" cy="256" r="3.5" fill="#0F766E"/>
+  <polyline points="463,256 432,256 422,262" fill="none" stroke="#0F766E" stroke-width="1.2"/>
+  <rect x="318" y="246" width="104" height="32" rx="6" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.3"/>
+  <text x="326" y="260" font-size="10.5" font-weight="700" fill="#0F172A">心血管与血压</text>
+  <text x="326" y="273" font-size="9.5" font-weight="600" fill="#0F766E">● 有关联记录</text>
+
+  <!-- Hotspot 3: Digestive (Teal - Recorded) -->
+  <circle cx="466" cy="312" r="9" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.8"/>
+  <circle cx="466" cy="312" r="3.5" fill="#0F766E"/>
+  <polyline points="457,312 432,312 422,318" fill="none" stroke="#0F766E" stroke-width="1.2"/>
+  <rect x="318" y="302" width="104" height="32" rx="6" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.3"/>
+  <text x="326" y="316" font-size="10.5" font-weight="700" fill="#0F172A">消化系统</text>
+  <text x="326" y="329" font-size="9.5" font-weight="600" fill="#0F766E">● 有关联记录</text>
+
+  <!-- Back Hotspots & Leader Callouts (Right side x=642..746) -->
+  <!-- Hotspot 4: Respiratory (Neutral Gray - No Data) -->
+  <circle cx="598" cy="254" r="9" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <line x1="594" y1="254" x2="602" y2="254" stroke="#64748B" stroke-width="1.8"/>
+  <polyline points="607,254 634,254 642,248" fill="none" stroke="#94A3B8" stroke-width="1.2"/>
+  <rect x="642" y="232" width="104" height="32" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="650" y="246" font-size="10.5" font-weight="700" fill="#475569">呼吸系统</text>
+  <text x="650" y="259" font-size="9.5" fill="#64748B">— 暂无资料</text>
+
+  <!-- Hotspot 5: Urinary/Kidney (Neutral Gray - No Data) -->
+  <circle cx="598" cy="316" r="9" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <line x1="594" y1="316" x2="602" y2="316" stroke="#64748B" stroke-width="1.8"/>
+  <polyline points="607,316 634,316 642,316" fill="none" stroke="#94A3B8" stroke-width="1.2"/>
+  <rect x="642" y="300" width="104" height="32" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="650" y="314" font-size="10.5" font-weight="700" fill="#475569">泌尿与肾脏</text>
+  <text x="650" y="327" font-size="9.5" fill="#64748B">— 暂无资料</text>
+
+  <!-- Hotspot 6: Joints (Neutral Gray - No Data) -->
+  <circle cx="614" cy="404" r="9" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <line x1="610" y1="404" x2="618" y2="404" stroke="#64748B" stroke-width="1.8"/>
+  <polyline points="623,404 636,404 642,404" fill="none" stroke="#94A3B8" stroke-width="1.2"/>
+  <rect x="642" y="388" width="104" height="32" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="650" y="402" font-size="10.5" font-weight="700" fill="#475569">骨骼与关节</text>
+  <text x="650" y="415" font-size="9.5" fill="#64748B">— 暂无资料</text>
+
+  <!-- Bottom note inside 2D diagram -->
+  <rect x="322" y="492" width="420" height="24" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="532" y="508" text-anchor="middle" class="t-xs">提示：器官图与列表独立可点；全身性指标单独归下方代谢专区，不误标为胰腺患病</text>
+
+  <!-- Dedicated Metabolic Zone Card -->
+  <rect x="312" y="536" width="440" height="162" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+  <text x="326" y="558" class="t-h2" fill="#0F766E">代谢专区（血糖 / 尿酸等全身性指标）</text>
+  <rect x="644" y="542" width="98" height="22" rx="11" fill="#FEF2F2" stroke="#FCA5A5"/>
+  <text x="693" y="557" text-anchor="middle" class="t-red" font-size="10">▲ 报告标注异常</text>
+  <text x="326" y="576" class="t-xs">当前已选中 · 全身代谢指标独立展示，不同设备/单位分开记录不混画</text>
+
+  <!-- Metabolic Sub-card 1: Glucose -->
+  <rect x="326" y="588" width="202" height="98" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="336" y="606" class="t-body" font-weight="700">血糖（医院静脉 vs 家用指尖）</text>
+  <text x="336" y="626" font-size="13.5" font-weight="700" fill="#B91C1C">6.8 mmol/L ▲</text>
+  <text x="520" y="626" text-anchor="end" class="t-xs">医院空腹 10-15</text>
+  <text x="336" y="646" class="t-sub">指尖空腹：6.4 mmol/L（10-18）</text>
+  <text x="336" y="664" class="t-xs">空腹 / 餐后 / 未知分开标识</text>
+  <text x="336" y="679" class="t-xs" fill="#0F766E">CGM（mg/dL）单独分轨展示</text>
+
+  <!-- Metabolic Sub-card 2: Uric Acid -->
+  <rect x="538" y="588" width="202" height="98" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="548" y="606" class="t-body" font-weight="700">血尿酸（医院检验）</text>
+  <text x="548" y="626" font-size="13.5" font-weight="700" fill="#B91C1C">468 μmol/L ▲</text>
+  <text x="732" y="626" text-anchor="end" class="t-xs">参考 208–420</text>
+  <text x="548" y="646" class="t-sub">检测日：2026-10-15</text>
+  <text x="548" y="664" class="t-xs">复查日期：2026-11-18（医生明确）</text>
+  <text x="548" y="679" class="t-xs" fill="#0F766E">医院结果与家用试纸不盲目合并</text>
+
+  <!-- ==================== RIGHT PANE: CONCURRENT TOPIC CARDS ==================== -->
+  <rect x="780" y="68" width="484" height="642" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="798" y="94" class="t-h1">并行关注专题（3 项）</text>
+  <rect x="798" y="104" width="448" height="28" rx="6" fill="#F1F5F9"/>
+  <text x="808" y="122" class="t-xs" fill="#0F172A">联动规则：选中「代谢专区」热点时，下方其他专题摘要保持可见，便于全局统筹</text>
+
+  <!-- Topic Card 1 (Active Highlighted) -->
+  <rect x="798" y="142" width="448" height="168" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+  <text x="814" y="166" class="t-h2">1. 代谢专区：空腹血糖与血尿酸</text>
+  <rect x="1136" y="149" width="98" height="22" rx="11" fill="#FEF2F2" stroke="#FCA5A5"/>
+  <text x="1185" y="164" text-anchor="middle" class="t-red" font-size="10">▲ 报告标注异常</text>
+  <text x="814" y="190" class="t-body"><tspan font-weight="700">最近证据：</tspan>2026-10-15 生化报告第2页（血糖 6.8↑、尿酸 468↑）</text>
+  <text x="814" y="211" class="t-sub"><tspan font-weight="600">核对来源：</tspan>已确认 · 2026-10-18 内科复诊录音 02:14–02:48</text>
+  <text x="814" y="232" class="t-body"><tspan font-weight="700">下一步：</tspan>生活方式干预 4 周，2026-11-18 复查（医生明确）</text>
+  <line x1="814" y1="250" x2="1230" y2="250" stroke="#99F6E4" stroke-width="1"/>
+  <text x="814" y="278" class="t-teal">📄 直达报告第2页</text>
+  <text x="932" y="278" class="t-teal">🎙 听录音 02:14</text>
+  <rect x="1132" y="260" width="98" height="32" rx="7" fill="#0F766E"/>
+  <text x="1181" y="280" text-anchor="middle" font-size="12" font-weight="600" fill="#FFFFFF">查看专题 ›</text>
+
+  <!-- Topic Card 2 (Still Visible Concurrently - Thyroid) -->
+  <rect x="798" y="322" width="448" height="154" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4"/>
+  <text x="814" y="346" class="t-h2">2. 颈部 / 甲状腺结节随访</text>
+  <rect x="1154" y="329" width="80" height="22" rx="11" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="1194" y="344" text-anchor="middle" class="t-amber" font-size="10">◷ 需复查</text>
+  <text x="814" y="370" class="t-body"><tspan font-weight="700">最近证据：</tspan>2026-04-12 甲状腺超声第1页（右侧叶 4×3mm 3类）</text>
+  <text x="814" y="391" class="t-sub"><tspan font-weight="600">核对来源：</tspan>已确认 · 本人上传医院 PDF 原件</text>
+  <text x="814" y="412" class="t-body"><tspan font-weight="700">下一步：</tspan>预约甲状腺超声复查（医生明确：2026-10-25，7天后）</text>
+  <line x1="814" y1="428" x2="1230" y2="428" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="814" y="454" class="t-sub">复查完成时可关联新超声报告</text>
+  <rect x="1132" y="436" width="98" height="30" rx="7" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.4"/>
+  <text x="1181" y="455" text-anchor="middle" class="t-teal">查看专题 ›</text>
+
+  <!-- Topic Card 3 (Still Visible Concurrently - Recent Internal Med Visit) -->
+  <rect x="798" y="488" width="448" height="150" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4"/>
+  <text x="814" y="512" class="t-h2">3. 近期内科复诊与心血管记录</text>
+  <rect x="1144" y="495" width="90" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="1189" y="510" text-anchor="middle" class="t-teal" font-size="10">● 有关联记录</text>
+  <text x="814" y="536" class="t-body"><tspan font-weight="700">最近证据：</tspan>2026-10-18 门诊病历（血压 128/82 mmHg，心率 72）</text>
+  <text x="814" y="557" class="t-sub"><tspan font-weight="600">关联事项：</tspan>含 1 份待核对导入单（存在姓名冲突）</text>
+  <text x="814" y="578" class="t-body"><tspan font-weight="700">下一步：</tspan>每周测家庭血压 2 次；复诊前生成一页就医摘要</text>
+  <line x1="814" y1="594" x2="1230" y2="594" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="814" y="620" class="t-amber">! 1 份导入待核对</text>
+  <rect x="1132" y="602" width="98" height="30" rx="7" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.4"/>
+  <text x="1181" y="621" text-anchor="middle" class="t-teal">查看专题 ›</text>
+
+  <!-- Bottom Export Action inside Right Pane -->
+  <rect x="798" y="650" width="216" height="44" rx="8" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.4"/>
+  <text x="906" y="676" text-anchor="middle" class="t-teal">一键生成限定时段就医摘要</text>
+  <rect x="1024" y="650" width="222" height="44" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="1135" y="676" text-anchor="middle" class="t-sub">切换至 林小禾（儿童档案）›</text>
+
+  <!-- ==================== BOTTOM YEARLY TIMELINE BAR ==================== -->
+  <rect x="16" y="720" width="1248" height="86" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="32" y="746" class="t-h3">按年定位事件</text>
+  <text x="32" y="764" class="t-xs">点击节点进入单部位详情</text>
+
+  <!-- Year Selector Pills -->
+  <rect x="32" y="772" width="52" height="24" rx="6" fill="#F1F5F9"/>
+  <text x="58" y="788" text-anchor="middle" class="t-sub">2024</text>
+  <rect x="90" y="772" width="52" height="24" rx="6" fill="#F1F5F9"/>
+  <text x="116" y="788" text-anchor="middle" class="t-sub">2025</text>
+  <rect x="148" y="772" width="64" height="24" rx="6" fill="#0F766E"/>
+  <text x="180" y="788" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">2026年</text>
+
+  <!-- Horizontal Timeline Axis -->
+  <line x1="240" y1="766" x2="1238" y2="766" stroke="#CBD5E1" stroke-width="2.5"/>
+  <!-- Month ticks -->
+  <text x="250" y="794" class="t-xs">1月</text>
+  <text x="336" y="794" class="t-xs">2月</text>
+  <text x="422" y="794" class="t-xs">3月</text>
+  <text x="508" y="794" class="t-xs">4月</text>
+  <text x="594" y="794" class="t-xs">5月</text>
+  <text x="680" y="794" class="t-xs">6月</text>
+  <text x="766" y="794" class="t-xs">7月</text>
+  <text x="852" y="794" class="t-xs">8月</text>
+  <text x="938" y="794" class="t-xs">9月</text>
+  <text x="1024" y="794" class="t-xs">10月</text>
+  <text x="1110" y="794" class="t-xs">11月</text>
+  <text x="1196" y="794" class="t-xs">12月</text>
+
+  <!-- Timeline Event Markers -->
+  <!-- 04-12 Thyroid US -->
+  <line x1="520" y1="754" x2="520" y2="759" stroke="#B45309" stroke-width="1.2"/>
+  <circle cx="520" cy="766" r="7" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+  <rect x="462" y="730" width="118" height="24" rx="6" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="521" y="746" text-anchor="middle" class="t-amber" font-size="10">◷ 04-12 甲状腺超声</text>
+
+  <!-- 07-08 Annual Checkup -->
+  <line x1="776" y1="754" x2="776" y2="759" stroke="#0F766E" stroke-width="1.2"/>
+  <circle cx="776" cy="766" r="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+  <rect x="720" y="730" width="112" height="24" rx="6" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="776" y="746" text-anchor="middle" class="t-teal" font-size="10">● 07-08 体检肝功</text>
+
+  <!-- 10-15 Lab Anomaly -->
+  <line x1="1018" y1="759" x2="1006" y2="754" stroke="#B91C1C" stroke-width="1.2"/>
+  <circle cx="1018" cy="766" r="7" fill="#FEF2F2" stroke="#B91C1C" stroke-width="2"/>
+  <rect x="928" y="730" width="124" height="24" rx="6" fill="#FEF2F2" stroke="#FCA5A5"/>
+  <text x="990" y="746" text-anchor="middle" class="t-red" font-size="10">▲ 10-15 生化异常</text>
+
+  <!-- 10-18 Internal Med Visit -->
+  <line x1="1044" y1="759" x2="1068" y2="754" stroke="#0F766E" stroke-width="1.2"/>
+  <circle cx="1044" cy="766" r="7" fill="#0F766E" stroke="#FFFFFF" stroke-width="2"/>
+  <rect x="1060" y="730" width="110" height="24" rx="6" fill="#0F766E"/>
+  <text x="1115" y="746" text-anchor="middle" font-size="10" font-weight="600" fill="#FFFFFF">● 10-18 内科复诊</text>
+
+  <!-- 11-18 Scheduled Follow-up -->
+  <line x1="1146" y1="759" x2="1178" y2="754" stroke="#B45309" stroke-width="1.2"/>
+  <circle cx="1146" cy="766" r="7" fill="#FFFFFF" stroke="#B45309" stroke-width="2" stroke-dasharray="2 2"/>
+  <rect x="1176" y="730" width="80" height="24" rx="6" fill="#FFFBEB" stroke="#FCD34D" stroke-dasharray="3 2"/>
+  <text x="1216" y="746" text-anchor="middle" class="t-amber" font-size="10">◷ 11-18 复查</text>
+</svg>

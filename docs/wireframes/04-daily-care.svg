@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820" role="img" aria-label="OwnCore.Health 日常照护低保真线框图">
+  <defs>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+      .t-h1 { font-size: 16px; font-weight: 700; fill: #0F172A; }
+      .t-h2 { font-size: 14px; font-weight: 700; fill: #0F172A; }
+      .t-h3 { font-size: 13px; font-weight: 700; fill: #0F172A; }
+      .t-body { font-size: 12px; fill: #0F172A; }
+      .t-sub { font-size: 11px; fill: #475569; }
+      .t-xs { font-size: 10px; fill: #64748B; }
+      .t-teal { font-size: 11px; font-weight: 600; fill: #0F766E; }
+      .t-amber { font-size: 11px; font-weight: 600; fill: #B45309; }
+      .t-red { font-size: 11px; font-weight: 600; fill: #B91C1C; }
+      .t-muted { font-size: 11px; font-weight: 600; fill: #475569; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1280" height="820" fill="#F8FAFC"/>
+
+  <!-- Top Navigation Header -->
+  <rect x="0" y="0" width="1280" height="56" fill="#FFFFFF"/>
+  <line x1="0" y1="56" x2="1280" y2="56" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="18" y="14" width="28" height="28" rx="7" fill="#0F766E"/>
+  <path d="M26 28 h12 M32 22 v12" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="54" y="33" font-size="15" font-weight="700" fill="#0F172A">OwnCore.Health</text>
+
+  <text x="246" y="32" text-anchor="middle" font-size="12.5" fill="#475569">身体关注</text>
+  <rect x="290" y="11" width="92" height="34" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+  <text x="336" y="32" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F766E">日常照护</text>
+  <text x="428" y="32" text-anchor="middle" font-size="12.5" fill="#475569">原件核对</text>
+  <text x="524" y="32" text-anchor="middle" font-size="12.5" fill="#475569">就医摘要导出</text>
+
+  <rect x="752" y="10" width="388" height="36" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.4"/>
+  <circle cx="772" cy="28" r="10" fill="#0F766E"/>
+  <text x="772" y="32" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">林</text>
+  <text x="790" y="32" font-size="12" font-weight="700" fill="#0F172A">正在查看：林明远 · 资料更新至 2026-10-18</text>
+  <rect x="1150" y="10" width="114" height="36" rx="8" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.5"/>
+  <text x="1207" y="32" text-anchor="middle" class="t-teal" font-size="12">切换成员 ▾</text>
+
+  <!-- 5 Secondary Navigation Tabs -->
+  <rect x="16" y="66" width="1248" height="48" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.4"/>
+  <text x="32" y="95" class="t-h2">日常照护｜从建议变行动</text>
+  <line x1="208" y1="76" x2="208" y2="104" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Tab 1: 本周照护 (Active) -->
+  <rect x="224" y="73" width="106" height="34" rx="8" fill="#0F766E"/>
+  <text x="277" y="94" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">本周照护</text>
+
+  <!-- Tab 2: 饮食与忌口 -->
+  <rect x="340" y="73" width="114" height="34" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="397" y="94" text-anchor="middle" font-size="12.5" fill="#0F172A">饮食与忌口</text>
+
+  <!-- Tab 3: 记近况 -->
+  <rect x="464" y="73" width="92" height="34" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="510" y="94" text-anchor="middle" font-size="12.5" fill="#0F172A">记近况</text>
+
+  <!-- Tab 4: 家庭回看 (with restricted badge) -->
+  <rect x="566" y="73" width="184" height="34" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="614" y="94" text-anchor="middle" font-size="12.5" fill="#0F172A">家庭回看</text>
+  <rect x="652" y="80" width="90" height="20" rx="10" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="697" y="94" text-anchor="middle" font-size="9.5" font-weight="600" fill="#B45309">🔒 限已授权成员</text>
+
+  <!-- Tab 5: 作息与用药 -->
+  <rect x="760" y="73" width="114" height="34" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="817" y="94" text-anchor="middle" font-size="12.5" fill="#0F172A">作息与用药</text>
+
+  <text x="1248" y="94" text-anchor="end" class="t-xs">新资料确认后可刷新摘要，不自动覆盖家庭约定</text>
+
+  <!-- Active Lifestyle Goal Counter + Rule Banner -->
+  <rect x="16" y="124" width="1248" height="60" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+  <!-- Counter Widget -->
+  <rect x="28" y="134" width="212" height="40" rx="8" fill="#FFFFFF" stroke="#99F6E4"/>
+  <text x="40" y="152" class="t-sub" font-weight="700">进行中生活目标</text>
+  <text x="180" y="155" font-size="16" font-weight="700" fill="#0F766E">2 / 3</text>
+  <!-- 3-slot visual indicator -->
+  <rect x="40" y="160" width="56" height="6" rx="3" fill="#0F766E"/>
+  <rect x="102" y="160" width="56" height="6" rx="3" fill="#0F766E"/>
+  <rect x="164" y="160" width="56" height="6" rx="3" fill="#CBD5E1"/>
+
+  <!-- Explicit Rule Note -->
+  <text x="256" y="150" class="t-body" font-weight="700">生活目标默认先选 1 件、最多 3 件；不限制处方、就医与复查提醒</text>
+  <text x="256" y="170" class="t-sub">避免任务过载导致放弃；若本周目标为空，主区域直接引导「从已有建议挑一件」</text>
+
+  <!-- Primary Add CTA -->
+  <rect x="1074" y="136" width="174" height="36" rx="8" fill="#0F766E"/>
+  <text x="1161" y="158" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">+ 从已有建议挑一件</text>
+
+  <!-- ==================== LEFT MAIN AREA ==================== -->
+  <!-- Section A: Weekly Care Goal Cards -->
+  <rect x="16" y="194" width="824" height="352" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="32" y="220" class="t-h2">本周照护｜正在跟进的生活目标（2 / 3）</text>
+  <text x="822" y="220" text-anchor="end" class="t-xs">记录负责者、约定做法、下次回看时间与完成情况</text>
+
+  <!-- Goal Card 1 -->
+  <rect x="32" y="234" width="388" height="178" rx="10" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.6"/>
+  <text x="46" y="258" class="t-h3">1. 晚饭后快走 30 分钟</text>
+  <rect x="330" y="242" width="76" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="368" y="257" text-anchor="middle" class="t-teal" font-size="10">● 进行中</text>
+  <text x="46" y="280" class="t-sub"><tspan font-weight="700" fill="#0F172A">负责者：</tspan>林明远（本人）  ·  来源：10-18 内科建议</text>
+  <text x="46" y="300" class="t-sub"><tspan font-weight="700" fill="#0F172A">约定做法：</tspan>每周 ≥ 4 次，餐后 30 分钟开始，避开空腹</text>
+  <text x="46" y="320" class="t-sub"><tspan font-weight="700" fill="#0F172A">下次回看：</tspan>2026-10-25（周日晚复盘）</text>
+  <!-- Progress -->
+  <text x="46" y="344" class="t-body" font-weight="700">本周进展：3 / 4 次（周一、三、五已完成）</text>
+  <rect x="46" y="352" width="356" height="8" rx="4" fill="#E2E8F0"/>
+  <rect x="46" y="352" width="267" height="8" rx="4" fill="#0F766E"/>
+  <rect x="46" y="372" width="114" height="28" rx="6" fill="#0F766E"/>
+  <text x="103" y="390" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">记录今日进展</text>
+  <rect x="170" y="372" width="96" height="28" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="218" y="390" text-anchor="middle" class="t-sub">编辑约定</text>
+
+  <!-- Goal Card 2 -->
+  <rect x="434" y="234" width="390" height="178" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4"/>
+  <text x="448" y="258" class="t-h3">2. 每日饮水 ≥ 2000 ml（控尿酸）</text>
+  <rect x="734" y="242" width="76" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="772" y="257" text-anchor="middle" class="t-teal" font-size="10">● 进行中</text>
+  <text x="448" y="280" class="t-sub"><tspan font-weight="700" fill="#0F172A">负责者：</tspan>林明远（本人）  ·  来源：10-18 内科医嘱</text>
+  <text x="448" y="300" class="t-sub"><tspan font-weight="700" fill="#0F172A">约定做法：</tspan>早中晚分次温水，替代含糖饮料与浓汤</text>
+  <text x="448" y="320" class="t-sub"><tspan font-weight="700" fill="#0F172A">下次回看：</tspan>2026-10-25（周日晚复盘）</text>
+  <!-- Progress -->
+  <text x="448" y="344" class="t-body" font-weight="700">本周进展：5 / 7 天（未记录日保持「未知」）</text>
+  <rect x="448" y="352" width="360" height="8" rx="4" fill="#E2E8F0"/>
+  <rect x="448" y="352" width="257" height="8" rx="4" fill="#0F766E"/>
+  <rect x="448" y="372" width="114" height="28" rx="6" fill="#0F766E"/>
+  <text x="505" y="390" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">记录今日进展</text>
+  <rect x="572" y="372" width="96" height="28" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="620" y="390" text-anchor="middle" class="t-sub">暂停目标</text>
+
+  <!-- Slot 3 / Empty State Guidance Card -->
+  <rect x="32" y="424" width="792" height="108" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <text x="50" y="450" class="t-h3">可再挑 1 件生活目标（剩余空位 1 / 3；本周为空时亦展示此空态入口）</text>
+  <text x="50" y="472" class="t-sub">来自已确认就诊建议的候选项：</text>
+  <rect x="50" y="484" width="276" height="32" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="62" y="504" class="t-body">• 每周测量并记录家庭血压 2 次</text>
+  <rect x="336" y="484" width="248" height="32" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="348" y="504" class="t-body">• 每日 23:00 前就寝（作息建议）</text>
+  <rect x="630" y="468" width="176" height="40" rx="8" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.6"/>
+  <text x="718" y="492" text-anchor="middle" class="t-teal" font-size="12">+ 从已有建议挑一件</text>
+
+  <!-- Section B: Dietary Notes (Doctor Order vs Family Note Strict Separation) -->
+  <rect x="16" y="556" width="824" height="250" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="32" y="582" class="t-h2">饮食与忌口（严格区分为「医生依据」与「家庭自记」）</text>
+  <rect x="574" y="564" width="250" height="24" rx="12" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="699" y="580" text-anchor="middle" class="t-amber" font-size="10.5">! 没有医生依据的忌口绝不展示为医嘱</text>
+
+  <!-- Left: Doctor-backed Dietary Order -->
+  <rect x="32" y="598" width="388" height="194" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+  <rect x="44" y="610" width="144" height="24" rx="12" fill="#0F766E"/>
+  <text x="116" y="626" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">✓ 有医生依据的医嘱</text>
+  <text x="200" y="626" class="t-xs">可随就医摘要导出</text>
+
+  <rect x="44" y="644" width="364" height="62" rx="7" fill="#FFFFFF" stroke="#99F6E4"/>
+  <text x="56" y="664" class="t-body" font-weight="700">1. 限制高嘌呤食物（内脏、浓肉汤、啤酒）</text>
+  <text x="56" y="683" class="t-xs">依据：2026-10-18 内科病历 + 录音 02:14–02:48</text>
+  <text x="352" y="683" class="t-teal" font-size="10.5">看原件 ›</text>
+
+  <rect x="44" y="714" width="364" height="62" rx="7" fill="#FFFFFF" stroke="#99F6E4"/>
+  <text x="56" y="734" class="t-body" font-weight="700">2. 减少含糖饮料与精制碳水，控制晚餐主食</text>
+  <text x="56" y="753" class="t-xs">依据：2026-10-18 医生意见（已确认）</text>
+  <text x="352" y="753" class="t-teal" font-size="10.5">看原件 ›</text>
+
+  <!-- Right: Family Self-Note (Non-Medical Order) -->
+  <rect x="434" y="598" width="390" height="194" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <rect x="446" y="610" width="168" height="24" rx="12" fill="#B45309"/>
+  <text x="530" y="626" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">✎ 家庭自记注意（非医嘱）</text>
+  <text x="624" y="626" class="t-xs" fill="#B45309">仅家庭参考</text>
+
+  <rect x="446" y="644" width="366" height="62" rx="7" fill="#FFFFFF" stroke="#FCD34D"/>
+  <text x="458" y="664" class="t-body" font-weight="700">1. 晚餐少吃生冷海鲜（本人感觉肠胃不适）</text>
+  <text x="458" y="683" class="t-xs">记录人：林明远 · 个人体感经验，非临床医嘱</text>
+
+  <rect x="446" y="714" width="366" height="62" rx="7" fill="#FFFFFF" stroke="#FCD34D"/>
+  <text x="458" y="734" class="t-body" font-weight="700">2. 下午 15:00 后不喝浓茶/咖啡，减少失眠</text>
+  <text x="458" y="753" class="t-xs">记录人：林明远 · 家庭生活习惯约定</text>
+
+  <!-- ==================== RIGHT SIDEBAR ==================== -->
+  <!-- Panel 1: Prescriptions & Follow-up Reminders (Exempt from 3-goal cap) -->
+  <rect x="852" y="194" width="412" height="314" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="868" y="220" class="t-h2">处方用药与复查提醒</text>
+  <rect x="1084" y="203" width="166" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="1167" y="218" text-anchor="middle" class="t-teal" font-size="10">独立通道 · 不受 3 件限制</text>
+
+  <!-- Med Card -->
+  <rect x="868" y="236" width="380" height="122" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="880" y="257" class="t-h3">每日口服：二甲双胍缓释片 500mg</text>
+  <text x="880" y="275" class="t-xs">计划：每日晚饭后 20:00 · 实际时间与剂量可修改</text>
+  <!-- 4 Action Buttons -->
+  <rect x="880" y="286" width="76" height="26" rx="6" fill="#0F766E"/>
+  <text x="918" y="303" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">✓ 已用</text>
+  <rect x="964" y="286" width="72" height="26" rx="6" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="1000" y="303" text-anchor="middle" class="t-sub">跳过</text>
+  <rect x="1044" y="286" width="88" height="26" rx="6" fill="#FFFFFF" stroke="#94A3B8"/>
+  <text x="1088" y="303" text-anchor="middle" class="t-sub">稍后提醒</text>
+  <rect x="1140" y="286" width="94" height="26" rx="6" fill="#FFFFFF" stroke="#0F766E"/>
+  <text x="1187" y="303" text-anchor="middle" class="t-teal">补记/改量</text>
+  <text x="880" y="330" class="t-xs" fill="#B45309">安全边界：未打卡=「未知」≠漏服；漏服不自动建议补服</text>
+  <text x="880" y="346" class="t-xs">停药仅终止未来计划，保留全部历史执行记录</text>
+
+  <!-- Follow-ups -->
+  <text x="868" y="380" class="t-h3">近期复查提醒（不计入 3 件生活目标）</text>
+  <rect x="868" y="390" width="380" height="48" rx="7" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="880" y="410" class="t-body" font-weight="700">◷ 甲状腺超声复查 · 2026-10-25</text>
+  <text x="880" y="428" class="t-xs">医生明确意见 · 距到期 7 天 · 完成后可关联新报告</text>
+
+  <rect x="868" y="446" width="380" height="48" rx="7" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="880" y="466" class="t-body" font-weight="700">◷ 空腹血糖 + 血尿酸复查 · 2026-11-18</text>
+  <text x="880" y="484" class="t-xs">医生明确意见 · M2 网页待办与 M3 原生推送分开验收</text>
+
+  <!-- Panel 2: Family Review & Cross-Person Authorization -->
+  <rect x="852" y="518" width="412" height="288" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="868" y="544" class="t-h2">家庭回看与授权边界</text>
+  <rect x="1126" y="527" width="124" height="24" rx="12" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="1188" y="543" text-anchor="middle" class="t-amber" font-size="10.5">🔒 限已授权成员</text>
+
+  <!-- Adult Isolation Box -->
+  <rect x="868" y="562" width="380" height="84" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="880" y="582" class="t-body" font-weight="700">当前档案：林明远（成年人独立授权）</text>
+  <text x="880" y="601" class="t-xs">• 已授权角色：仅本人（owner）；可随时撤销外部授权</text>
+  <text x="880" y="618" class="t-xs">• 家庭成员默认彼此不可见；无授权账户（周启航）全拒</text>
+  <text x="880" y="635" class="t-xs">• system_admin 仅负责运维，对成年人病历无隐式读取权</text>
+
+  <!-- Child Profile Preview Card -->
+  <rect x="868" y="656" width="380" height="136" rx="8" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="880" y="677" class="t-h3" fill="#0F766E">受监护成员示例：林小禾（guardian）</text>
+  <text x="880" y="698" class="t-sub">• 专题：过敏性鼻炎随访 + 近期血常规</text>
+  <text x="880" y="717" class="t-sub">• 每日滴鼻/喷鼻计划（处方通道，不受 3 件上限限制）</text>
+  <text x="880" y="736" class="t-xs">切换成员后，本周任务、饮食忌口、时间线与原件权限同步切换</text>
+  <rect x="880" y="750" width="212" height="30" rx="7" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.4"/>
+  <text x="986" y="769" text-anchor="middle" class="t-teal">切换查看 林小禾 照护计划 ›</text>
+</svg>

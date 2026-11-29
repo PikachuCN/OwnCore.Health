@@ -1,0 +1,248 @@
+# OwnCore.Health｜M0 需求与架构基线规格（活文档）
+
+> **文档状态**：`M0 确认基线（评审门禁版）` · 建议中文展示名：**个人与家庭健康档案**
+> **溯源关系**：本文档以只读归档的原始交接书 [docs/baseline/OwnCore.Health_产品需求与开发交接书_v0.2.md](baseline/OwnCore.Health_产品需求与开发交接书_v0.2.md) 为起点，整合 M0 架构评审已确认决策，作为 M1–M5 研发、接口契约（[docs/api/openapi.yaml](api/openapi.yaml)）、交互设计（[docs/ui-flows.md](ui-flows.md)）与验收清单（[docs/m1-test-checklist.md](m1-test-checklist.md)）的统一活基线。
+
+---
+
+## 1. 产品目标与业务边界
+
+### 1.1 核心目标：平时记得快，就医时找得全
+
+- 手机在一次操作里把一份检查报告、处方单、症状口述或体征数值归给正确的人；上传成功即可离开，不必现场填写长表。
+- 过几个月仍能准确回答：**「当时医生怎么说、我实际上怎么做、有没有到复查时间」**，点一下就能回到原件对应页码、图片区域或录音时间戳。
+- 健康分支持有健康事实，OwnCore 负责未来身份与授权衔接，受控算力负责可选推理，Agent 只是访问入口之一。**即使关闭所有 AI 模型，录入、查阅、趋势、提醒、导出仍 100% 可用。**
+
+### 1.2 服务对象与严格非范围（Out of Scope）
+
+- **首版服务对象**：本人、家庭受监护成员（如未成年子女、需照护长辈）以及经本人明确授权的其他人。
+- **身份与档案解耦**：`Account`（账户）是操作者，`Person`（健康档案）是健康资料所属人，绝不能等同。**成年人独立授权、可随时撤销，不默认家庭成员彼此可见。**
+- **严禁越界场景**：不做公共患者社区平台、医院 HIS、在线互联网诊疗或急危重症监护；任何面向公众开放计划须另行评估隐私法规、平台合规与医疗业务资质。
+
+---
+
+## 2. M0 已确认架构决策（ADR 汇总）
+
+| 编号 | 决策主题 | M0 确认方案 | 约束与影响 |
+|---|---|---|---|
+| ADR-01 | 权威数据源与部署拓扑 | **单一 Go 服务（`healthd`）+ 本地持久化 SQLite + 私有附件目录**。生产目标为家庭 Linux 服务器 / NAS；开发阶段运行在 Windows 本地。 | 跨平台 `data_dir`；禁止网盘同步活动 SQLite；禁止桌面/移动端另起第二权威库。 |
+| ADR-02 | 网络暴露与静态存储隔离 | 远程访问经**受控 HTTPS 入口或私有隧道（如 Tailscale）**；磁盘级加密 + 可选应用层附件加密。 | **严禁挂载到公网博客网关**；原件严禁放公开静态目录。 |
+| ADR-03 | 服务端技术栈（`server/`） | Go 1.26、模块 `owncore.health/server`、`chi` 路由、`modernc.org/sqlite`（纯 Go，`CGO_ENABLED=0`，无 GCC 依赖）、`database/sql` 显式 SQL、`goose` 嵌入式迁移。 | 开启 `PRAGMA foreign_keys = ON`、`WAL`、`busy_timeout = 5000`；迁移变更须演练 `up -> down -> up`。 |
+| ADR-04 | Web 前端技术栈（`clients/web/`） | React 19、TypeScript、Vite 6、Tailwind CSS v4、shadcn/ui 约定、TanStack Query、pnpm、包名 `@owncore-health/web`。 | 共享响应式页面服务桌面 Web、Android 移动 Web 与未来 M3 Tauri 2 桌面；手机采集页绝不能做成缩小版桌面仪表盘。 |
+| ADR-05 | OwnCore 身份与算力状态 | **OwnCore 当前未就绪（`external-unready`）**。M0/M1 使用独立本地认证 + 显式 `Grant` 授权表；服务端预留 `AuthProvider` 与 `ComputeAdapter` 接口。 | 默认 `compute_enabled: false`；严禁假定 OwnCore 契约已上线或把外部凭据下发前端。 |
+| ADR-06 | 首测移动设备与通知策略 | **Android 为首要移动设备**。M1/M2 先用移动 Web 实测采集流程；M2 独立验收网页内待办；原生本地用药通知留在 M3（若试用刚需允许前移真机小样）。 | 绝不用浏览器关闭后不可达的网页提示冒充系统级后台通知。 |
+| ADR-07 | 授权模型（`Grant`） | 严格最小权限：`owner`、`guardian`、`caregiver`、`viewer`、`agent`；账号级 `system_admin` 仅限运维与账号生命周期。 | `system_admin` 对成年人健康档案**零隐式访问权限**；所有 `/v1/persons/{id}/*` 与 `/v1/imports/{id}` 必须服务端强制鉴权。 |
+| ADR-08 | 仓库、文档与测试人设规范 | `main` 分支、Conventional Commits、中文为主+英文关键术语；v0.2 归档至 `docs/baseline/`；统一合成测试人设：`林明远`（Account A `owner`）、`林小禾`（Account A `guardian`）、`周启航`（Account B `owner`，对 A 零授权）。 | 仓库内零真实病历、零敏感凭据；日志零 PHI。 |
+
+---
+
+## 3. 角色与最小权限矩阵（Grant RBAC/ABAC）
+
+所有数据读取、写入、导入任务查询、原件流式下载、搜索、摘要与导出，**均必须在服务端基于 `(caller_account, target_person_id)` 校验有效且未过期、未撤销的 `Grant`**（支持 `scopes_json` 细粒度范围、`expires_at` 有效期、`revoked_at` 即时撤销）。
+
+| 能力 / 操作 | `owner`（成年本人） | `guardian`（受监护人监护人） | `caregiver`（照护者） | `viewer`（限时受限只读） | `agent`（健康 Agent 独立作用域） | `system_admin`（系统运维标志） |
+|---|---|---|---|---|---|---|
+| 管理账号生命周期 / 备份运维 | 仅本人账号 | 仅本人账号 | 仅本人账号 | 仅本人账号 | 否 | **是（运维专用）** |
+| 默认访问成年人健康档案 | 是（本人档案） | 否（仅受监护人） | 否（须显式 Grant） | 否（须显式 Grant） | 否（须显式 Grant） | **否（零隐式权限）** |
+| 授予 / 撤销他人 `Grant` | 是 | 是（限受监护档案） | **否** | **否** | **否** | **否** |
+| 删除档案 / 按人全量导出 | 是 | 是（限受监护档案） | **否** | **否** | **否** | **否**（系统级加密整库运维备份 ≠ 解密查病历） |
+| 查看已确认时间线与摘要 | 是 | 是 | 是（按授权范围） | 是（限 `scopes` + `expires_at`） | **默认仅此项**（限人、时段与类别） | **否** |
+| 读取/下载原始附件（PDF/图片/录音） | 是 | 是 | 按显式范围 | 仅当 `scopes` 显式允许 | **需单独显式授权**（`attachment:raw_read`） | **否** |
+| 上传导入文件 / 提交核对候选 | 是 | 是 | 是（限创建待确认候选） | **否** | **需单独显式授权**（`candidate:write`） | **否** |
+| 确认并发布候选为正式健康事实 | 是 | 是 | 否（默认须 `owner`/`guardian` 确认） | **否** | **否（严禁自发确认）** | **否** |
+| 记录体征观察值 / 用药打卡 / 记近况 | 是 | 是 | **是** | **否** | **否（严禁写入已执行记录）** | **否** |
+| 修改用药计划 / 复查 / 照护目标 | 是 | 是 | 仅照护约定进展（不可改处方计划） | **否** | **否（严禁改剂量/开处方）** | **否** |
+| 家庭回看（日常照护协作区） | 是 | 是 | 是（经授权） | 是（经授权） | 否 | **否** |
+
+> **关键约束**：
+> - `agent` 绝不可跨 `person_id` 检索、不可直连 SQLite 数据库、不可自动确诊、改剂量、开处方或代写已执行用药记录。
+> - 撤销 `Grant` 或退出登录后，服务端立即拒绝后续所有读取与新上下文装载（诚实声明：不承诺追回此前已导出到外部介质的副本）。
+
+---
+
+## 4. 核心领域模型（14 个核心实体 + `CareGoal` + 幂等键）
+
+对应后端 SQLite 基线迁移（`server/migrations/00001_init_baseline.sql`），完整包含以下实体：
+
+### 4.1 14 个核心实体与扩展表
+
+| # | 实体（表名） | 核心职责与关键不变式 |
+|---|---|---|
+| 1 | `Account`（`accounts`） | 操作者登录账号；包含 `is_system_admin`（运维标志，**不赋予病历访问权**）与外部身份预留槽位。 |
+| 2 | `Person`（`persons`） | 健康档案主体（如成年人 `林明远`、未成年人 `林小禾`）；所有健康事实强制携带 `person_id`。 |
+| 3 | `Grant`（`grants`） | `Account -> Person` 的显式授权；约束 `role IN ('owner','guardian','caregiver','viewer','agent')`，支持 `scopes_json`、`expires_at`、`revoked_at`。 |
+| 4 | `Encounter`（`encounters`） | 一次就诊、体检或集中健康事件容器；可将手机现场拍照、录音、回家后拖入的 PDF/出院小结全部挂在同一次就诊下。 |
+| 5 | `Attachment`（`attachments`） | 原始私存文件（照片、PDF、音频）；**强制 `UNIQUE(person_id, sha256)`**（严格按人查重，绝不全局查重），原件不放公开静态目录。 |
+| 6 | `ImportJob`（`import_jobs`） | 批次/单件导入解析与核对流水线状态机；记录解析状态、告警标志（`name_mismatch`、`ocr_suspect` 等）、候选载荷与重试/恢复进度。 |
+| 7 | `Observation`（`observations`） | 结构化体征与检验指标；保留 `value_raw`、`unit_raw`、`sampled_at`、`sampled_tz`、`source_device`、`context_tag`、`ref_range_raw`、`dedup_key`。 |
+| 8 | `Condition`（`conditions`） | 关注问题 / 诊断 / 专题条目；区分医生正式诊断与本人自记关注，关联人体区域/系统分类（全身指标归「代谢专区」）。 |
+| 9 | `MedicationPlan`（`medication_plans`） | 用药计划（每日口服、每周注射等）；支持生效期与停药时间，**停药只终止未来计划，绝不抹除历史计划与打卡记录**。 |
+| 10 | `DoseEvent`（`dose_events`） | 实际服药执行事件；`status IN ('taken','skipped','snoozed','backfilled','unknown')`，支持修改 `actual_time` 与 `actual_dose`。 |
+| 11 | `FollowUp`（`follow_ups`） | 复查与随访事项；区分 `date_source IN ('doctor_explicit','user_set','inferred_pending')` 与 `status IN ('pending','due','overdue','completed','cancelled')`，完成可关联新报告/新就诊。 |
+| 12 | `SourceRef`（`source_refs`） | 精准溯源定位指针；记录 `attachment_id`、`page_number`（PDF 页码）、`bbox_json`（图片高亮框选区域）、`audio_start_ms` / `audio_end_ms`（录音片段起止毫秒）及发言归属（患者自述 / 医生意见 / 模型摘要）。 |
+| 13 | `Revision`（`revisions`） | 版本留痕；原件与结构化结果分别版本化，任何更正/修订都保留修订前快照与修订原因，不覆盖销毁历史。 |
+| 14 | `Audit`（`audits`） | 不可抵赖的访问、授权、导出、撤权与关键变更审计日志；**审计元数据严禁包含病历正文或明文 PHI**。 |
+| 15 | `CareGoal`（`care_goals`） | **日常照护生活目标**（落位 v0.2 第 3A 节）；`status IN ('active','completed','paused','archived')`，显式字段 `is_medical_order`（默认 `0`），记录负责者、约定做法、下次回看时间与进展。每人默认先选 1 件、最多 3 个活跃生活目标（不限制处方/就医/复查）。 |
+| 16 | `IdempotencyKey`（`idempotency_keys`） | 写入幂等控制表；主键 `PRIMARY KEY (account_id, person_id, idempotency_key)`，并在重放时校验 `request_method`、`request_path` 与 `request_hash` 一致性，保障移动弱网重试、上传与服药打卡不产生重复记录。 |
+
+### 4.2 三个严格区分的时间字段
+
+所有核心健康记录与详情视图必须严格区分并清晰展示三个不同含义的时间字段，绝不混用：
+
+1. **`occurred_at`（事件发生日）**：临床事件实际发生的日期/时间（例如就诊日、症状出现日、实际服药日）。
+2. **`sampled_at` + `sampled_tz`（检测/采样日及时区）**：标本采集、化验采样、指尖测糖或动态血糖读数的实际采样时间与时区偏移（跨时区或夜间检查不因时区丢失错位）。
+3. **`recorded_at`（资料整理/入库日）**：资料拍照上传、回家补扫 PDF、人工手填或核对发布入库的系统时间。
+
+### 4.3 通用事实返回约定
+
+所有结构化健康事实响应均携带：
+- `person_id`（所属档案 ID）
+- `source_ref_id`（原件定位 ID；纯手填无附件时显式标注来源类型为人工录入）
+- `confirmation_status`（`draft` | `pending_review` | `confirmed` | `rejected` | `superseded`）
+- `updated_at`（最新更新时间，RFC 3339）
+
+---
+
+## 5. 观察值（Observation）单位、来源与去重规范
+
+1. **原值与原单位永久保留**：每条观察值必须同时存储 `value_raw`、`unit_raw`、`sampled_at`、`sampled_tz`、`source_device`（测量设备或来源方式）、`context_tag`（`fasting` 空腹 / `postprandial` 餐后 / `random` 随机 / `bedtime` 睡前 / `unknown` 未知）以及 `ref_range_raw`（报告参考范围，缺失时保持为空）。
+2. **不同来源与场景严禁盲目合并**：
+   - 指尖毛细血管血糖（通常 `mmol/L`）与连续动态血糖 CGM（常见 `mg/dL` 或 `mmol/L`）分轨记录与展示。
+   - 医院静脉血清尿酸（通常 `μmol/L`）与家用试纸/便携仪器尿酸（常见 `mg/dL`）严禁混为同一序列。
+   - 空腹、餐后与 `unknown` 场景分开标识与筛选，绝不把 `unknown` 默认当空腹。
+3. **跨单位可视化安全**：在未配置经验证的可靠换算公式（且同时在浮层展示原值与原单位）前，**不同单位严禁混画在同一 Y 轴趋势图上**。
+4. **设备导入精准去重**：采用部分唯一索引 `UNIQUE(person_id, source_device, dedup_key) WHERE dedup_key IS NOT NULL`。同一厂商导出重复导入两次不增加重复行；**严禁按“同一分钟”粗暴合并两条真实读数**（例如一分钟内复测两次指尖血糖）。
+
+---
+
+## 6. 导入流水线（Import Pipeline）与原件核对规范
+
+### 6.1 标准七步流水线
+
+```text
+1. 显式选择目标 Person
+   ↓
+2. 私有目录落盘 + 计算 SHA-256（仅在当前 person_id 内查重，跨人完全隔离）
+   ↓
+3. 批次创建 ImportJob，逐件进入状态队列（支持部分成功、失败重试、中断恢复）
+   ↓
+4. 内容提取（可选且受控）：
+   - 文本型 PDF -> 优先本地文本解析
+   - 扫描件 / 照片 -> OCR（受控算力开启且已同意时）
+   - 录音 -> 取得参与者同意后先存原件，再异步转写并保留时间戳
+   - 模型关闭或不可用时 -> 直接进入手填/人工核对，流程绝不阻塞
+   ↓
+5. 生成结构化候选（附字段置信度与风险告警标记）
+   ↓
+6. 原件左右对照人工核对（核对归属人、三个日期、关键项、发言归属）
+   ↓
+7. 确认发布为 confirmed 事实（保留 Revision 与 SourceRef，更新总览摘要但不覆写家庭约定与用药计划）
+```
+
+### 6.2 强制风控与容错规则
+
+- **字段缺失留空**：原件未写参考范围、未写空腹/餐后或未写具体复查日期时，候选字段保持空值或 `unknown`，严禁臆测补全。
+- **人名冲突强制复核**：当提取文本中的姓名（如合成样本中的「林明渊」）与当前目标档案（「林明远」）不一致时，系统必须触发 `name_mismatch` 强制阻断告警，**严禁按相似姓名自动分档或静默通过**；须由操作者显式确认原因或改挂档案。
+- **OCR 数值高危拦截**：当 OCR 识别的小数点位置、药物剂量、浓度单位存在异常或低置信度时，高亮标记 `ocr_suspect`，**绝不静默发布**。
+- **录音同意与归属区分**：录音上传前需确认已取得现场参与者同意；转写对照时间戳核对，明确区分「患者自述」「医生意见」与「模型摘要」，并支持单独删除录音原件。
+- **跨人查重零信息泄露**：不同 `Person` 之间即使上传字节完全相同的 PDF/图片，系统各自独立存储并正常通过，**绝不暴露“系统内其他档案已存在该文件”**。
+- **坏文件与批量隔离**：批次中若同时包含文本 PDF、扫描图片、相似文件名（如 `blood_test_2026-09-12.pdf` 与 `blood_test_2026-09-12_copy.pdf`）、同档案重复件以及 0 字节损坏 PDF，坏件单件报错并可重试/移除，不影响同批其余有效文件继续核对。
+
+---
+
+## 7. 用药、复查、人体总览与日常照护安全规则
+
+### 7.1 用药计划与执行（从处方到真实用药）
+
+- 支持每日口服、每周注射、按需等多种频次计划；复诊导出时**处方计划（`MedicationPlan`）与实际执行记录（`DoseEvent`）分别呈现**。
+- 打卡状态枚举：`taken`（已用）、`skipped`（跳过）、`snoozed`（稍后提醒）、`backfilled`（补记）、`unknown`（未知）；允许修改 `actual_time` 与 `actual_dose`。
+- **医疗安全红线**：
+  - 未打卡 = `unknown`，**不等于漏服**；已发送通知 **不等于已服药**。
+  - 漏服时**绝不自动建议补服剂量**。
+  - 停药操作仅终止未来计划，**历史用药计划与实际打卡永久保留**。
+
+### 7.2 复查与随访生命周期
+
+- 日期来源严格三分：`doctor_explicit`（医生明确意见）、`user_set`（本人/监护人设置）、`inferred_pending`（系统或模型推测，**必须处于待确认状态，不可直接当作正式医嘱复查日**）。
+- 状态严格区分：`pending`（待确认/未到期）、`due`（已到期）、`overdue`（已逾期）、`completed`（已完成，可关联新检查报告或新就诊）、`cancelled`（已取消）。
+
+### 7.3 2D 人体总览与三张核心页面规范（详见 [docs/ui-flows.md](ui-flows.md)）
+
+- **2D SVG 正反面 + 系统列表**：首版不做 3D 模型；页面顶部常驻「当前查看谁 / 资料更新至何时」。
+- **四态双通道展示**：身体区域与系统列表仅展示**有关联记录、需复查、报告标注异常、暂无资料**四类状态，必须同时使用图标 + 中文文字，**颜色绝非唯一信号**，**无数据绝不标健康绿灯**。
+- **代谢专区隔离**：血糖、尿酸等全身性指标统一归入「代谢专区」，严禁将单次血糖异常直接画成胰腺患病。
+- **页面 1｜身体关注 · 当前关注**：左栏成员与截至日期 + 系统列表，中栏 2D 正反面热点与代谢专区，右栏并列多个专题摘要（选中单个热点仍保留其他专题可见），底部按年定位事件。
+- **页面 2｜身体关注 · 单部位详情**：保留返回总览原筛选；右栏固定「目前情况、记录依据、下一步、复查日期」；可直跳报告原页或录音片段；仅展示与该问题相关的照护事项；显式标出事件发生日、检测日与资料整理日。
+- **页面 3｜日常照护 · 从建议变行动**：二级导航为「本周照护 / 饮食与忌口 / 记近况 / 家庭回看 / 作息与用药」；本周为空时提供「从已有建议挑一件」；生活目标默认先选 1 件、最多 3 件活跃（此上限不适用于处方、就医与复查）；**没有医生依据的忌口绝不展示为医嘱（`is_medical_order = false`）**；新资料确认后可刷新摘要，**绝不自动覆盖家庭约定或用药计划**；家庭回看仅限已授权成员。
+
+---
+
+## 8. 算力边界、隐私加密与灾备恢复
+
+1. **算力与 AI 安全边界**：
+   - 模型调用一律经服务端 `ComputeAdapter`，**算力密钥严禁下发任何客户端**。
+   - 默认不向外部模型发送真实病历；首次开启外部模型前，必须明确告知服务提供方、拟发送资料范围与用途，并取得用户显式同意。
+   - 优先发送经授权的最小结构化字段而非整份原件；录音转写须另行单独授权且随时可删除。
+   - 模型回答必须引用具体日期与 `SourceRef` 来源，区分记录事实与解释，存在多源冲突时并列呈现，缺少资料时明确回答「未知」；遇到急症征兆仅提示及时就医。
+2. **加密、备份与恢复演练**：
+   - 数据盘、私有附件与异机备份采用成熟加密机制（磁盘级加密 + 可选应用层附件加密），密钥与备份分开保管。
+   - 支持按人导出（结构化数据 + 附件文件 + SHA-256 清单）、按人删除及明确备份保留期。
+   - 采用 SQLite 一致性备份 + 对应附件清单；恢复演练必须还原至**全新空目录**并逐项校验附件 SHA-256、记录关联与权限隔离。
+3. **五条上线暂停红线**：越权或串人、数据明文公开、备份未成功还原、无法回看原件、外部模型未经同意收到资料——触发任一条均禁止真实病历上线。
+
+---
+
+## 9. 已实现/计划本地接口 vs 未就绪外部契约对照表
+
+下表与 [docs/api/openapi.yaml](api/openapi.yaml) 的 `x-implementation-status` 字段及 `GET /v1/meta` 的 `capabilities` 字段严格对齐：
+
+| 类别 / 能力模块 | 契约/端点示例 | 当前状态标记 | 归属阶段 | 说明与替代/解锁条件 |
+|---|---|---|---|---|
+| **本地服务探活与元数据** | `GET /healthz`、`GET /v1/meta` | `m0-scaffold` | **M0 已落地** | 校验 SQLite 连通性并返回各能力就绪态（其余 `/v1/*` 在 M0 返回结构化 `501 not_implemented_in_m0`）。 |
+| **独立本地认证与会话** | `POST /v1/auth/login`、`POST /v1/auth/logout`、`GET /v1/auth/me` | `m1-planned` | **M1 计划本地实现** | 通过 `AuthProvider` 接口的 `LocalAuthProvider` 实现，替代尚未就绪的 OwnCore 身份登录。 |
+| **档案管理与显式授权** | `GET/POST /v1/persons`、`GET/POST/DELETE /v1/persons/{personId}/grants` | `m1-planned` | **M1 计划本地实现** | 服务端强制执行最小权限矩阵、`system_admin` 隔离与撤权即时生效。 |
+| **就诊、导入、核对与私有附件** | `/v1/persons/{personId}/encounters`、`/v1/persons/{personId}/imports`、`/v1/imports/{importId}`、`/v1/imports/{importId}/confirm`、`/v1/persons/{personId}/attachments/{attachmentId}` | `m1-planned` | **M1 计划本地实现** | M1 聚焦单件拍照/文件上传、按人 SHA-256 查重、人名冲突/人工核对发布、受鉴权原件流式回看（无需 AI）。 |
+| **手动复查、时间线与按人导出** | `/v1/persons/{personId}/follow-ups`、`/v1/persons/{personId}/timeline`、`POST /v1/persons/{personId}/export` | `m1-planned` | **M1 计划本地实现** | 支持手动创建/完成复查关联、跨端时间线查阅与按人导出+空目录恢复验证。 |
+| **结构化体征/化验与趋势** | `GET/POST /v1/persons/{personId}/observations` | `m2-planned` | **M2 计划本地实现** | 支持心率/血糖/尿酸手录、单位/来源/场景分轨、`(person_id, source_device, dedup_key)` 去重与趋势查询。 |
+| **用药计划、服药事件与日常照护** | `/v1/persons/{personId}/medication-plans`、`/v1/persons/{personId}/dose-events`、`/v1/persons/{personId}/care-goals` | `m2-planned` | **M2 计划本地实现** | 支持停药留史、五态打卡、网页内待办独立验收、最多 3 个活跃生活目标与非医嘱忌口标识。 |
+| **一页就医摘要与批量 OCR 核对** | `GET /v1/persons/{personId}/summary`、批量 PDF/OCR 队列增强 | `m2-planned` | **M2 计划本地实现** | 限定时段生成一页就医摘要；批量 PDF、扫描件 OCR（可选）与坏件容错；无模型时仍可全流程手录。 |
+| **OwnCore 统一身份 / SSO / 授权衔接** | `POST /v1/auth/owncore/exchange`（`AuthProvider` 远端实现） | `external-unready` | **M5 外部联调** | OwnCore 身份契约尚未就绪；联调前严禁假设存在外部令牌或自动家庭关系。 |
+| **OwnCore 受控算力与健康 Agent 推理** | `POST /v1/persons/{personId}/compute/assist`（`ComputeAdapter` 远端实现） | `external-unready` | **M5 外部联调** | 默认 `DisabledAdapter`；须等 OwnCore 算力契约就绪 + 显式知情同意流上线后开放，未实测仅标契约测试通过。 |
+| **Android 原生本地用药通知与系统分享** | 原生端本地调度（`clients/mobile/`） | `external-unready` | **M3（可按刚需前移至 M2）** | 未真机验证前不宣称支持；须记录机型、权限与锁屏实际到达结果。 |
+| **微信小程序登录绑定与订阅消息** | 小程序薄端（`clients/miniprogram/`） | `external-unready` | **M3** | 须真机预览合规域名并按平台真实许可提供；未过审绝不标已上线。 |
+| **穿戴设备/血压血糖仪厂商授权接口与蓝牙同步** | 设备适配器（`server/internal/adapters/`） | `external-unready` | **M4** | M4 先支持 CSV / 厂商正式导出，再按实际品牌试接一个授权接口；未获接口绝不宣称蓝牙或实时同步。 |
+
+---
+
+## 10. M0–M5 里程碑放行门禁与 M1 首个纵向切片范围
+
+### 10.1 里程碑总览（按可演示验收放行，不按页面数量报完成）
+
+| 阶段 | 核心交付路径 | 放行门禁（可演示、可复跑） |
+|---|---|---|
+| **M0 确认基线** | `AGENTS.md`、`docs/requirements.md`、`docs/api/openapi.yaml`、`docs/ui-flows.md`、`docs/wireframes/*.svg`、`docs/m1-test-checklist.md`、`docs/progress.md`、`server/` 纯 Go 骨架、`clients/web/` 基线壳层、`tests/fixtures/synthetic/` | 权威库位置、首测 Android 手机、授权角色与未就绪接口全部明确；骨架编译测试通过；**用户评审通过并确认 M1 首个切片范围**。 |
+| **M1 首个纵向切片** | `server/cmd/healthd/`、`server/internal/{auth,records,imports}/`、`server/migrations/`、`clients/web/` | 无需 AI：用合成资料从 Android 移动 Web 提交拍照/手填，刷新与重启 `healthd` 后桌面 Web 仍可查看、回看原件并管理手动复查；另一普通账户无法获取记录、附件或探测重复哈希；导出并恢复至空目录后关联与权限完全正确。 |
+| **M2 病历与慢病闭环** | `server/internal/{extraction,meds,reminders}/`、`clients/web/` | 同批含文本 PDF、扫描件、相似文件名、重复件与坏文件逐件可核对；心率/血糖/尿酸手录与分单位趋势正确；用药计划更新、停药留史、补记/未知/跳过正确；关闭模型全流程仍可用；网页内待办与系统通知分别验收；2D 人体入口可用。 |
+| **M3 端侧能力** | `clients/desktop/src-tauri/`、`clients/mobile/`、`clients/miniprogram/` | Windows 桌面实测多文件拖拽上传；Android 主力真机实测拍照、权限拒绝、后台/锁屏通知到达、断网重试不重复；微信小程序实测预览验证登录与域名（未过审不标上线）。 |
+| **M4 设备与录音** | `server/internal/{adapters,transcripts}/` | 同一设备导出重复导入两遍不增行且保留来源与缺测；合成录音摘要可精准跳回对应原声时间戳；CSV / PDF / 实时同步明确标识。 |
+| **M5 健康 Agent 联调** | `server/internal/{agent,compute}/` | 接入 OwnCore 身份与受控算力后，提问「最近一次复查是什么时候，医生怎么说」能回到正确原件，无记录答未知；撤权后同令牌被拒，跨人相似资料不被检索；外部未就绪时仅标契约测试通过。 |
+
+> **优先级弹性约定**：若日常用药提醒在试用期成为刚需，允许将 M3 的 Android 原生本地通知真机小样前移至 M2 单独验收。工期与成本在 M0 评审确认现有环境与目标真机后再估算。
+
+### 10.2 M1 首个纵向切片精确范围（供 M0 评审签核）
+
+**M1 纳入范围（In Scope）：**
+1. **本地认证与最小权限隔离**：支持 Account A（`林明远` `owner`、`林小禾` `guardian`）、Account B（`周启航` `owner`，对 A 零授权）以及无病历权限的 `system_admin`；实现登录/登出/`/v1/auth/me`、档案创建与列表、`Grant` 授予/撤销与全链路服务端鉴权。
+2. **Android 移动 Web 极速采集**：选人（顶部显式展示当前档案）、拍照/选文件上传合成报告、基础手填记录（就诊摘要/症状自述/日期）、`Idempotency-Key` 防重提交、断网显式提示「未上传」。
+3. **私有附件存储与人工核对发布**：按 `(person_id, sha256)` 隔离查重、人名冲突（如「林明渊」vs「林明远」）强制人工核对、确认归属与三个时间字段后发布为 `confirmed` 事实。
+4. **桌面 Web 查看与原件回看**：双档案切换（同步切换卡片、时间线、复查与附件权限）、时间线查看、一键打开鉴权原件流（`Cache-Control: private, no-store`）。
+5. **手动复查闭环**：手动新增医生明确（`doctor_explicit`）或本人自设（`user_set`）复查事项、状态流转、完成复查并关联新报告。
+6. **按人导出与空目录恢复演练**：支持按人导出结构化数据与附件 SHA-256 清单，并提供可复跑的 SQLite 一致性备份 + 空目录恢复校验流程。
+
+**M1 明确排除范围（Out of Scope，留待 M2–M5）：**
+- 任何 AI / OCR / 语音转写自动抽取与外部模型调用（M1 严格在 `compute_enabled: false` 下完成闭环）；
+- 复杂批量多页 PDF 解析队列、结构化多单位血糖/尿酸趋势图与 2D 人体热点图（M2）；
+- 用药计划、服药提醒与日常照护目标面板（M2）；
+- Tauri 桌面打包、Android 原生 App 通知与微信小程序（M3）；
+- 厂商健康设备同步与医生录音时间戳转写（M4）；
+- OwnCore 远端身份/算力实时联调与健康 Agent 问答（M5）。
