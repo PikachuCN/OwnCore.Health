@@ -72,9 +72,10 @@ func TestV1MetaCapabilitiesAndExternalUnreadyFlags(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
 
 	handler := NewRouter(Dependencies{
-		Auth:    auth.NewLocalAuthProvider(nil),
-		Compute: compute.NewDisabledAdapter(),
-		Logger:  logger,
+		Auth:                 auth.NewLocalAuthProvider(nil),
+		Compute:              compute.NewDisabledAdapter(),
+		Logger:               logger,
+		SyntheticSeedEnabled: true,
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/meta", nil)
@@ -92,26 +93,41 @@ func TestV1MetaCapabilitiesAndExternalUnreadyFlags(t *testing.T) {
 	if meta.Service != ServiceName {
 		t.Fatalf("service = %q, want %q", meta.Service, ServiceName)
 	}
-	if meta.Version != "0.1.0-m0" {
-		t.Fatalf("version = %q, want 0.1.0-m0", meta.Version)
+	if meta.Version != "0.2.0-m1" {
+		t.Fatalf("version = %q, want 0.2.0-m1", meta.Version)
 	}
 	if meta.AuthMode != "local" {
 		t.Fatalf("auth_mode = %q, want local", meta.AuthMode)
 	}
 	if meta.ComputeEnabled {
-		t.Fatalf("compute_enabled = true, want false in default M0 mode")
+		t.Fatalf("compute_enabled = true, want false by default")
+	}
+	if !meta.SyntheticSeedEnabled {
+		t.Fatalf("synthetic_seed_enabled = false, want true")
+	}
+	if _, hasWechat := meta.Capabilities["wechat_subscribe"]; hasWechat {
+		t.Fatalf("capabilities must NOT contain retired wechat_subscribe key")
 	}
 
 	wantCaps := map[string]string{
-		"healthz":          "m0-scaffold",
-		"meta":             "m0-scaffold",
-		"local_auth":       "m1-planned",
-		"follow_ups":       "m1-planned",
-		"observations":     "m2-planned",
-		"owncore_auth":     "external-unready",
-		"owncore_compute":  "external-unready",
-		"mobile_push":      "external-unready",
-		"wechat_subscribe": "external-unready",
+		"healthz":                    "m1-implemented",
+		"meta":                       "m1-implemented",
+		"sqlite_baseline_schema":     "m1-implemented",
+		"local_auth":                 "m1-implemented",
+		"persons_and_grants":         "m1-implemented",
+		"encounters_and_imports":     "m1-implemented",
+		"private_attachments":        "m1-implemented",
+		"follow_ups":                 "m1-implemented",
+		"observations":               "m1-implemented",
+		"medication_and_dose_events": "m1-implemented",
+		"person_overview_and_trends": "m1-implemented",
+		"person_export_and_backup":   "m1-implemented",
+		"mobile_h5_pwa":              "m1-implemented",
+		"care_goals":                 "m2-planned",
+		"clinical_summary":           "m2-planned",
+		"owncore_auth":               "external-unready",
+		"owncore_compute":            "external-unready",
+		"android_native_push":        "external-unready",
 	}
 	for key, want := range wantCaps {
 		if got := meta.Capabilities[key]; got != want {
@@ -120,7 +136,7 @@ func TestV1MetaCapabilitiesAndExternalUnreadyFlags(t *testing.T) {
 	}
 }
 
-func TestPlannedV1Fallback501AndSanitizedLogging(t *testing.T) {
+func TestSanitizedLoggingOmitsQueryBodyAndAuthHeader(t *testing.T) {
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
 
@@ -130,25 +146,21 @@ func TestPlannedV1Fallback501AndSanitizedLogging(t *testing.T) {
 		Logger:  logger,
 	})
 
-	// Deliberately pass sensitive query string & Authorization header to verify they never hit logs.
 	req := httptest.NewRequest(http.MethodPost, "/v1/persons/person_lin_mingyuan/imports?patient_name=SENSITIVE_PHI&glucose=19.8", strings.NewReader(`{"note":"SENSITIVE_BODY"}`))
 	req.Header.Set("Authorization", "Bearer SUPER_SECRET_TOKEN")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("POST /v1/persons/.../imports status = %d, want 501", rec.Code)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated POST /v1/persons/.../imports status = %d, want 401", rec.Code)
 	}
 
 	var resp ErrorResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("decode 501 response: %v", err)
-	}
-	if resp.Code != "not_implemented_in_m0" {
-		t.Fatalf("code = %q, want not_implemented_in_m0", resp.Code)
+		t.Fatalf("decode 401 response: %v", err)
 	}
 	if resp.RequestID == "" {
-		t.Fatalf("expected non-empty request_id in 501 response")
+		t.Fatalf("expected non-empty request_id in error response")
 	}
 	if rec.Header().Get("X-Request-Id") != resp.RequestID {
 		t.Fatalf("X-Request-Id header = %q, want %q", rec.Header().Get("X-Request-Id"), resp.RequestID)

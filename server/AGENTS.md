@@ -11,6 +11,7 @@
 - **单权威数据源（Single Source of Truth）**：
   - `healthd` 是唯一允许读写 SQLite 权威数据库与私有附件目录的进程。
   - 禁止客户端直连 SQLite，禁止经网盘同步活动数据库文件。
+  - 客户端形态为桌面 Web、Android 移动 H5/PWA（`clients/web/`）与 M3 Android 原生客户端（`clients/mobile/`）；不建设微信小程序端，避免第三方审核与托管链路带来隐私暴露。
 - **显式 SQL（Explicit SQL via `database/sql`）**：
   - 统一使用标准库 `database/sql` 与显式参数化 SQL，禁用隐藏查询条件的 ORM，确保每条健康记录查询都显式带入 `person_id` 边界与权限过滤。
 - **SQLite 必选 PRAGMA**：

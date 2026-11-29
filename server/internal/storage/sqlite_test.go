@@ -10,6 +10,7 @@ import (
 
 var expectedBaselineTables = []string{
 	"accounts",
+	"auth_sessions",
 	"persons",
 	"grants",
 	"encounters",

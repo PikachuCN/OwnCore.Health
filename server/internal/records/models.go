@@ -2,7 +2,14 @@ package records
 
 import (
 	"context"
+	"errors"
+	"io"
 	"time"
+)
+
+var (
+	ErrNotFound     = errors.New("record not found")
+	ErrInvalidInput = errors.New("invalid input")
 )
 
 // ConfirmationStatus tracks the verification lifecycle of structured health records.
@@ -97,6 +104,32 @@ type Person struct {
 	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
+// PersonWithGrant pairs a Person archive with the caller's active Grant metadata and latest update timestamp.
+type PersonWithGrant struct {
+	Person
+	MyRole        string     `json:"my_role"`
+	MyScopes      []string   `json:"my_scopes"`
+	DataUpdatedAt *time.Time `json:"data_updated_at"`
+}
+
+// GrantItem describes an explicit authorization binding returned by grants endpoints.
+type GrantItem struct {
+	ID                 string     `json:"id"`
+	PersonID           string     `json:"person_id"`
+	GranteeAccountID   string     `json:"grantee_account_id"`
+	GranteeUsername    string     `json:"grantee_username,omitempty"`
+	GranteeDisplayName string     `json:"grantee_display_name,omitempty"`
+	GrantedByAccountID string     `json:"granted_by_account_id"`
+	Role               string     `json:"role"`
+	Scopes             []string   `json:"scopes"`
+	ValidFrom          *time.Time `json:"valid_from,omitempty"`
+	ExpiresAt          *time.Time `json:"expires_at,omitempty"`
+	RevokedAt          *time.Time `json:"revoked_at,omitempty"`
+	Notes              string     `json:"notes,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
+}
+
 // SourceRef links structured facts back to original PDF pages, image regions, or audio segments.
 type SourceRef struct {
 	ID               string          `json:"id"`
@@ -118,6 +151,7 @@ type SourceRef struct {
 type Encounter struct {
 	ID                 string             `json:"id"`
 	PersonID           string             `json:"person_id"`
+	SourceRefID        *string            `json:"source_ref_id,omitempty"`
 	EncounterType      string             `json:"encounter_type"`
 	Title              string             `json:"title"`
 	FacilityName       string             `json:"facility_name,omitempty"`
@@ -203,6 +237,7 @@ type MedicationPlan struct {
 	Route              string             `json:"route"`
 	FrequencyType      string             `json:"frequency_type"`
 	ScheduleJSON       string             `json:"schedule_json"`
+	Schedule           map[string]any     `json:"schedule,omitempty"`
 	Instructions       string             `json:"instructions,omitempty"`
 	PrescriberName     string             `json:"prescriber_name,omitempty"`
 	IsPrescription     bool               `json:"is_prescription"`
@@ -289,6 +324,121 @@ type CareGoal struct {
 	UpdatedAt          time.Time          `json:"updated_at"`
 }
 
+// Revision represents an archived historical snapshot of a modified structured record.
+type Revision struct {
+	ID                 string    `json:"id"`
+	PersonID           string    `json:"person_id"`
+	EntityType         string    `json:"entity_type"`
+	EntityID           string    `json:"entity_id"`
+	Version            int       `json:"version"`
+	ChangeReason       string    `json:"change_reason"`
+	SnapshotJSON       string    `json:"snapshot_json"`
+	ChangedByAccountID string    `json:"changed_by_account_id"`
+	CreatedAt          time.Time `json:"created_at"`
+}
+
+// OverviewCounts aggregates dashboard KPI counters for a single Person.
+type OverviewCounts struct {
+	Encounters        int `json:"encounters"`
+	PendingImports    int `json:"pending_imports"`
+	DueFollowUps      int `json:"due_follow_ups"`
+	OverdueFollowUps  int `json:"overdue_follow_ups"`
+	ActiveMedications int `json:"active_medications"`
+	Observations      int `json:"observations"`
+}
+
+// BodyRegionCard summarizes a body region with strict 4-state status (never green for no_data).
+type BodyRegionCard struct {
+	RegionCode       string     `json:"region_code"`
+	RegionLabel      string     `json:"region_label"`
+	Status           string     `json:"status"` // report_abnormal | follow_up_needed | has_records | no_data
+	LatestEvidence   string     `json:"latest_evidence"`
+	NextStep         string     `json:"next_step"`
+	RecordCount      int        `json:"record_count"`
+	LatestOccurredAt *time.Time `json:"latest_occurred_at,omitempty"`
+}
+
+// MetricPoint is a single time-series point inside a unit- and device-isolated MetricSeries.
+type MetricPoint struct {
+	ObservationID string     `json:"observation_id"`
+	ValueRaw      string     `json:"value_raw"`
+	ValueNum      *float64   `json:"value_num"`
+	UnitRaw       string     `json:"unit_raw"`
+	AbnormalFlag  string     `json:"abnormal_flag"`
+	SampledAt     time.Time  `json:"sampled_at"`
+	SampledTZ     string     `json:"sampled_tz"`
+	ContextTag    ContextTag `json:"context_tag"`
+	SourceRefID   *string    `json:"source_ref_id,omitempty"`
+}
+
+// MetricSeries groups observations strictly by (metric_code, unit_raw, source_device) in chronological order.
+type MetricSeries struct {
+	SeriesKey         string        `json:"series_key"`
+	MetricCode        string        `json:"metric_code"`
+	MetricName        string        `json:"metric_name"`
+	BodyRegion        string        `json:"body_region"`
+	UnitRaw           string        `json:"unit_raw"`
+	SourceDevice      string        `json:"source_device"`
+	SourceDeviceLabel string        `json:"source_device_label"`
+	RefRangeRaw       string        `json:"ref_range_raw"`
+	Points            []MetricPoint `json:"points"`
+}
+
+// MedicationMarker annotates medication plan starts/stops and dose check-ins along the trend time axis.
+type MedicationMarker struct {
+	ID               string    `json:"id"`
+	MedicationPlanID string    `json:"medication_plan_id"`
+	MedicationName   string    `json:"medication_name"`
+	DoseLabel        string    `json:"dose_label"`
+	EventType        string    `json:"event_type"` // plan_started | plan_stopped | dose_taken | dose_backfilled | dose_skipped | dose_unknown
+	OccurredAt       time.Time `json:"occurred_at"`
+	BodyRegion       string    `json:"body_region"`
+	Notes            string    `json:"notes"`
+}
+
+// PersonOverview powers Desktop & Mobile H5 Overview, Body Basics, and Medication-Impact Curves.
+type PersonOverview struct {
+	Person            PersonWithGrant    `json:"person"`
+	DataUpdatedAt     *time.Time         `json:"data_updated_at"`
+	Counts            OverviewCounts     `json:"counts"`
+	BodyRegions       []BodyRegionCard   `json:"body_regions"`
+	MetricSeries      []MetricSeries     `json:"metric_series"`
+	MedicationMarkers []MedicationMarker `json:"medication_markers"`
+	ActiveMedications []MedicationPlan   `json:"active_medications"`
+	UpcomingFollowUps []FollowUp         `json:"upcoming_follow_ups"`
+}
+
+// TimelineItem represents one entry in a person's unified chronological health timeline.
+type TimelineItem struct {
+	ID                 string             `json:"id"`
+	PersonID           string             `json:"person_id"`
+	ItemType           string             `json:"item_type"`
+	Title              string             `json:"title"`
+	Summary            string             `json:"summary"`
+	BodyRegion         string             `json:"body_region"`
+	SourceRefID        *string            `json:"source_ref_id,omitempty"`
+	AttachmentID       *string            `json:"attachment_id,omitempty"`
+	AttachmentFilename *string            `json:"attachment_filename,omitempty"`
+	AttachmentMimeType *string            `json:"attachment_mime_type,omitempty"`
+	PageNumber         *int               `json:"page_number,omitempty"`
+	AttributionRole    *AttributionRole   `json:"attribution_role,omitempty"`
+	OccurredAt         time.Time          `json:"occurred_at"`
+	SampledAt          *time.Time         `json:"sampled_at,omitempty"`
+	SampledTZ          *string            `json:"sampled_tz,omitempty"`
+	RecordedAt         time.Time          `json:"recorded_at"`
+	ConfirmationStatus ConfirmationStatus `json:"confirmation_status"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+	createdAt          time.Time
+}
+
+// TimelinePage wraps paginated timeline responses.
+type TimelinePage struct {
+	PersonID   string         `json:"person_id"`
+	DataAsOf   *time.Time     `json:"data_as_of"`
+	Items      []TimelineItem `json:"items"`
+	NextCursor string         `json:"next_cursor,omitempty"`
+}
+
 // PageRequest defines cursor/limit pagination parameters for read endpoints.
 type PageRequest struct {
 	Cursor string
@@ -301,17 +451,7 @@ type PageResult[T any] struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 }
 
-// Repository defines the M0 person-scoped persistence contract to be implemented with explicit SQL in M1.
-// Every method requires personID explicitly so cross-person queries are structurally impossible.
-type Repository interface {
-	CreatePerson(ctx context.Context, person Person) error
-	GetPerson(ctx context.Context, personID string) (*Person, error)
-	CreateEncounter(ctx context.Context, personID string, enc Encounter) error
-	ListEncounters(ctx context.Context, personID string, page PageRequest) (PageResult[Encounter], error)
-	CreateObservation(ctx context.Context, personID string, obs Observation) error
-	ListObservations(ctx context.Context, personID string, metricCode string, page PageRequest) (PageResult[Observation], error)
-	CreateDoseEvent(ctx context.Context, personID string, ev DoseEvent) error
-	CreateFollowUp(ctx context.Context, personID string, fu FollowUp) error
-	ListFollowUps(ctx context.Context, personID string, page PageRequest) (PageResult[FollowUp], error)
-	CreateCareGoal(ctx context.Context, personID string, goal CareGoal) error
+// AttachmentOpener reads decrypted private attachment bytes for per-person ZIP exports.
+type AttachmentOpener interface {
+	OpenPrivateWithScheme(ctx context.Context, personID string, relPath string, scheme string) (io.ReadCloser, error)
 }

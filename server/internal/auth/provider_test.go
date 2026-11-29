@@ -1,9 +1,13 @@
 package auth
 
 import (
+	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"owncore.health/server/internal/storage"
 )
 
 func TestEvaluateGrantEnforcesLeastPrivilegeAndNoSystemAdminBypass(t *testing.T) {
@@ -73,5 +77,67 @@ func TestEvaluateGrantEnforcesLeastPrivilegeAndNoSystemAdminBypass(t *testing.T)
 	}
 	if err := EvaluateGrant(expiredGrant, agentPrincipal, "person_lin_mingyuan", ScopeRecordsRead, now); !errors.Is(err, ErrGrantExpired) {
 		t.Fatalf("expired grant got err=%v, want ErrGrantExpired", err)
+	}
+}
+
+func TestLocalAuthProviderLoginLogoutAndSystemAdminZeroImplicitAccess(t *testing.T) {
+	ctx := context.Background()
+	db, err := storage.OpenSQLite(ctx, filepath.Join(t.TempDir(), "auth.db"))
+	if err != nil {
+		t.Fatalf("OpenSQLite: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := storage.MigrateUp(ctx, db); err != nil {
+		t.Fatalf("MigrateUp: %v", err)
+	}
+
+	provider := NewLocalAuthProviderWithSecret(db, "unit-test-hmac-secret", nil)
+	_, err = provider.CreateAccount(ctx, AccountInput{
+		ID:            "acc_ops",
+		Username:      "ops_admin",
+		DisplayName:   "Ops Admin",
+		Password:      "AdminPass#2026",
+		IsSystemAdmin: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+
+	// Wrong password must fail.
+	if _, err := provider.Login(ctx, "ops_admin", "WrongPassword", "req-1"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("Login(wrong pw) err = %v, want ErrInvalidCredentials", err)
+	}
+
+	// Correct login succeeds and authenticates.
+	res, err := provider.Login(ctx, "ops_admin", "AdminPass#2026", "req-2")
+	if err != nil {
+		t.Fatalf("Login(valid) error: %v", err)
+	}
+	principal, err := provider.AuthenticateToken(ctx, res.AccessToken)
+	if err != nil {
+		t.Fatalf("AuthenticateToken error: %v", err)
+	}
+	if !principal.IsSystemAdmin || principal.AccountID != "acc_ops" {
+		t.Fatalf("unexpected principal: %+v", principal)
+	}
+
+	// system_admin has ZERO accessible persons and is denied by AuthorizePerson.
+	ids, err := provider.ListAccessiblePersonIDs(ctx, principal.AccountID)
+	if err != nil {
+		t.Fatalf("ListAccessiblePersonIDs: %v", err)
+	}
+	if len(ids) != 0 {
+		t.Fatalf("system_admin accessible persons = %v, want empty", ids)
+	}
+	if _, err := provider.AuthorizePerson(ctx, principal, "person_lin_mingyuan", ScopeRecordsRead); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("system_admin AuthorizePerson err = %v, want ErrForbidden", err)
+	}
+
+	// Logout immediately invalidates the Bearer token.
+	if err := provider.Logout(ctx, res.AccessToken, "req-3"); err != nil {
+		t.Fatalf("Logout error: %v", err)
+	}
+	if _, err := provider.AuthenticateToken(ctx, res.AccessToken); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("AuthenticateToken after Logout err = %v, want ErrUnauthenticated", err)
 	}
 }
