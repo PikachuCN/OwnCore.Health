@@ -1,0 +1,61 @@
+# Local health data, SQLite databases, private attachments, and backups (NEVER commit)
+/data/
+data/
+attachments/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Secrets, credentials, and local overrides (NEVER commit)
+.env
+.env.*
+!.env.example
+config.local.json
+*.local.json
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Real medical documents (NEVER commit to repository; use synthetic fixtures only)
+*.dcm
+
+# Go build & test artifacts
+/server/bin/
+/server/healthd
+/server/healthd.exe
+tmp-healthd*
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+
+# Node / pnpm / Vite / Playwright
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Rust / Tauri (future M3)
+target/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
