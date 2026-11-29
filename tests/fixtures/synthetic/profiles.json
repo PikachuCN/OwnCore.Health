@@ -1,0 +1,212 @@
+{
+  "schema_version": "1.0.0",
+  "synthetic_only": true,
+  "disclaimer": "100% synthetic test fixtures for OwnCore.Health M0-M2 development and verification. No real personal or medical information.",
+  "accounts": [
+    {
+      "account_id": "acc_account_a",
+      "label": "Account A",
+      "username": "lin.mingyuan@synthetic.invalid",
+      "display_name": "林明远（家庭主账户）",
+      "is_system_admin": false,
+      "auth_provider": "local",
+      "test_password_placeholder": "SYNTHETIC_ONLY_DO_NOT_USE_IN_PROD_A"
+    },
+    {
+      "account_id": "acc_account_b",
+      "label": "Account B",
+      "username": "zhou.qihang@synthetic.invalid",
+      "display_name": "周启航（独立外部账户）",
+      "is_system_admin": false,
+      "auth_provider": "local",
+      "test_password_placeholder": "SYNTHETIC_ONLY_DO_NOT_USE_IN_PROD_B"
+    },
+    {
+      "account_id": "acc_ops_admin",
+      "label": "System Admin (Ops Only)",
+      "username": "ops.admin@synthetic.invalid",
+      "display_name": "本地运维管理员（无病历默认权限）",
+      "is_system_admin": true,
+      "auth_provider": "local",
+      "test_password_placeholder": "SYNTHETIC_ONLY_DO_NOT_USE_IN_PROD_OPS",
+      "security_invariant": "is_system_admin grants ops/account lifecycle capabilities ONLY and MUST NOT grant implicit read/write access to adult medical records."
+    }
+  ],
+  "persons": [
+    {
+      "person_id": "person_lin_mingyuan",
+      "display_name": "林明远",
+      "relationship_label": "本人（成年人）",
+      "is_minor": false,
+      "birth_date": "1988-05-14",
+      "sex_at_birth": "male",
+      "timezone": "Asia/Shanghai",
+      "primary_owner_account_id": "acc_account_a",
+      "synthetic_focus_topics": [
+        "代谢专区：指尖空腹血糖（mmol/L）与动态血糖 CGM（mg/dL）、医院血尿酸（μmol/L）与家用尿酸仪（mg/dL）",
+        "甲状腺结节随访（超声原件回看与明确复查日）",
+        "近期内科复诊与人名冲突核对样例"
+      ]
+    },
+    {
+      "person_id": "person_lin_xiaohe",
+      "display_name": "林小禾",
+      "relationship_label": "受监护儿童",
+      "is_minor": true,
+      "birth_date": "2018-09-22",
+      "sex_at_birth": "female",
+      "timezone": "Asia/Shanghai",
+      "primary_owner_account_id": "acc_account_a",
+      "synthetic_focus_topics": [
+        "过敏性鼻炎随访与耳鼻喉科同日就诊",
+        "近期血常规检验单原件回看",
+        "每日滴鼻/用药计划与打卡状态（taken / skipped / snoozed / unknown）"
+      ]
+    },
+    {
+      "person_id": "person_zhou_qihang",
+      "display_name": "周启航",
+      "relationship_label": "隔离成年人（独立授权域）",
+      "is_minor": false,
+      "birth_date": "1985-11-03",
+      "sex_at_birth": "male",
+      "timezone": "Asia/Shanghai",
+      "primary_owner_account_id": "acc_account_b",
+      "synthetic_focus_topics": [
+        "跨人越权拦截基准档案（对 Account A 零 Grant）",
+        "同日就诊与跨人同 SHA-256 附件去重隔离测试"
+      ]
+    }
+  ],
+  "grants": [
+    {
+      "grant_id": "grant_a_lin_mingyuan_owner",
+      "account_id": "acc_account_a",
+      "person_id": "person_lin_mingyuan",
+      "role": "owner",
+      "scopes": [
+        "records:read",
+        "records:write",
+        "dose:write",
+        "care:write",
+        "summary:read",
+        "attachment:raw_read",
+        "candidate:write",
+        "grants:manage",
+        "export:read",
+        "person:delete"
+      ],
+      "expires_at": null,
+      "revoked_at": null,
+      "created_at": "2026-09-01T08:00:00+08:00"
+    },
+    {
+      "grant_id": "grant_a_lin_xiaohe_guardian",
+      "account_id": "acc_account_a",
+      "person_id": "person_lin_xiaohe",
+      "role": "guardian",
+      "scopes": [
+        "records:read",
+        "records:write",
+        "dose:write",
+        "care:write",
+        "summary:read",
+        "attachment:raw_read",
+        "candidate:write",
+        "grants:manage",
+        "export:read"
+      ],
+      "expires_at": null,
+      "revoked_at": null,
+      "created_at": "2026-09-01T08:05:00+08:00"
+    },
+    {
+      "grant_id": "grant_b_zhou_qihang_owner",
+      "account_id": "acc_account_b",
+      "person_id": "person_zhou_qihang",
+      "role": "owner",
+      "scopes": [
+        "records:read",
+        "records:write",
+        "dose:write",
+        "care:write",
+        "summary:read",
+        "attachment:raw_read",
+        "candidate:write",
+        "grants:manage",
+        "export:read",
+        "person:delete"
+      ],
+      "expires_at": null,
+      "revoked_at": null,
+      "created_at": "2026-09-01T08:10:00+08:00"
+    }
+  ],
+  "expected_access_matrix": [
+    {
+      "account_id": "acc_account_a",
+      "target_person_id": "person_lin_mingyuan",
+      "expected_role": "owner",
+      "records_read": "allow",
+      "records_write": "allow",
+      "attachments_download": "allow",
+      "export": "allow"
+    },
+    {
+      "account_id": "acc_account_a",
+      "target_person_id": "person_lin_xiaohe",
+      "expected_role": "guardian",
+      "records_read": "allow",
+      "records_write": "allow",
+      "attachments_download": "allow",
+      "export": "allow"
+    },
+    {
+      "account_id": "acc_account_a",
+      "target_person_id": "person_zhou_qihang",
+      "expected_role": null,
+      "records_read": "deny_403",
+      "records_write": "deny_403",
+      "attachments_download": "deny_403",
+      "export": "deny_403",
+      "note": "Zero grants between Account A and 周启航; must deny without leaking record or attachment existence."
+    },
+    {
+      "account_id": "acc_account_b",
+      "target_person_id": "person_zhou_qihang",
+      "expected_role": "owner",
+      "records_read": "allow",
+      "records_write": "allow",
+      "attachments_download": "allow",
+      "export": "allow"
+    },
+    {
+      "account_id": "acc_account_b",
+      "target_person_id": "person_lin_mingyuan",
+      "expected_role": null,
+      "records_read": "deny_403",
+      "records_write": "deny_403",
+      "attachments_download": "deny_403",
+      "export": "deny_403"
+    },
+    {
+      "account_id": "acc_account_b",
+      "target_person_id": "person_lin_xiaohe",
+      "expected_role": null,
+      "records_read": "deny_403",
+      "records_write": "deny_403",
+      "attachments_download": "deny_403",
+      "export": "deny_403"
+    },
+    {
+      "account_id": "acc_ops_admin",
+      "target_person_id": "person_lin_mingyuan",
+      "expected_role": null,
+      "records_read": "deny_403",
+      "records_write": "deny_403",
+      "attachments_download": "deny_403",
+      "export": "deny_403",
+      "note": "system_admin has ops lifecycle duties only; zero implicit access to medical records."
+    }
+  ]
+}

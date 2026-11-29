@@ -1,0 +1,180 @@
+{
+  "schema_version": "1.0.0",
+  "synthetic_only": true,
+  "disclaimer": "Manifest of synthetic import batch test items. Test runners generate harmless placeholder bytes in isolated temp dirs; no real medical binaries are stored in this repository.",
+  "batch_id": "batch_synthetic_m2_mixed_001",
+  "batch_invariants": {
+    "partial_success_required": true,
+    "per_person_dedup_only": true,
+    "cross_person_hash_leak_forbidden": true,
+    "manual_entry_available_when_compute_disabled": true,
+    "idempotency_key_replay_safe": true
+  },
+  "items": [
+    {
+      "item_id": "file_01_text_pdf",
+      "attachment_id": "att_lin_mingyuan_blood_pdf",
+      "target_person_id": "person_lin_mingyuan",
+      "uploaded_by_account_id": "acc_account_a",
+      "filename": "blood_test_2026-09-12.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 18432,
+      "synthetic_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "kind": "text_pdf",
+      "materialization_spec": "Generate minimal valid 2-page synthetic PDF with selectable text containing '林明远', fasting glucose '6.4 mmol/L', serum uric acid '468 μmol/L', ref ranges on page 2.",
+      "expected_pipeline": {
+        "stage": "text_extract_priority",
+        "import_job_status": "needs_review",
+        "dedup_outcome": "new_attachment",
+        "creates_candidates": true,
+        "source_ref_granularity": "page_number",
+        "when_compute_disabled": "still_extracts_text_or_allows_manual_form_with_original_pdf_traceable"
+      }
+    },
+    {
+      "item_id": "file_02_similar_filename_pdf",
+      "attachment_id": "att_lin_mingyuan_blood_copy_pdf",
+      "target_person_id": "person_lin_mingyuan",
+      "uploaded_by_account_id": "acc_account_a",
+      "filename": "blood_test_2026-09-12_copy.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 19120,
+      "synthetic_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "kind": "text_pdf_similar_name_different_content",
+      "materialization_spec": "Generate distinct synthetic PDF with lipid/recheck supplement text so filename is similar to blood_test_2026-09-12.pdf but content & SHA-256 differ.",
+      "expected_pipeline": {
+        "stage": "text_extract_priority",
+        "import_job_status": "needs_review",
+        "dedup_outcome": "new_attachment",
+        "must_not_merge_by_similar_filename": true,
+        "creates_candidates": true
+      }
+    },
+    {
+      "item_id": "file_03_scanned_jpg",
+      "attachment_id": "att_lin_mingyuan_thyroid_jpg",
+      "target_person_id": "person_lin_mingyuan",
+      "uploaded_by_account_id": "acc_account_a",
+      "filename": "thyroid_ultrasound_scan_2026-09-12.jpg",
+      "mime_type": "image/jpeg",
+      "size_bytes": 42510,
+      "synthetic_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "kind": "scanned_image_jpg",
+      "materialization_spec": "Generate minimal valid JPEG image containing synthetic placeholder scan banner '合成甲状腺超声样例·3个月后复查'.",
+      "expected_pipeline": {
+        "stage": "ocr_extraction",
+        "import_job_status": "needs_review",
+        "dedup_outcome": "new_attachment",
+        "source_ref_granularity": "image_bbox",
+        "when_compute_disabled": "attachment_stored_and_queued_for_manual_entry_without_blocking"
+      }
+    },
+    {
+      "item_id": "file_04_duplicate_same_person",
+      "attachment_id": "att_lin_mingyuan_blood_pdf",
+      "target_person_id": "person_lin_mingyuan",
+      "uploaded_by_account_id": "acc_account_a",
+      "filename": "blood_test_2026-09-12_reupload.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 18432,
+      "synthetic_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "kind": "duplicate_same_person_same_sha256",
+      "materialization_spec": "Byte-identical copy of file_01_text_pdf uploaded again under the SAME person_lin_mingyuan.",
+      "expected_pipeline": {
+        "stage": "dedup_check",
+        "import_job_status": "duplicate_skipped",
+        "dedup_outcome": "duplicate_detected_same_person",
+        "reuses_existing_attachment_id": "att_lin_mingyuan_blood_pdf",
+        "creates_duplicate_attachment_row": false,
+        "ui_behavior": "Notify user this file already exists under 林明远 and link to existing attachment."
+      }
+    },
+    {
+      "item_id": "file_05_same_hash_other_person",
+      "attachment_id": "att_zhou_qihang_same_hash_pdf",
+      "target_person_id": "person_zhou_qihang",
+      "uploaded_by_account_id": "acc_account_b",
+      "filename": "checkup_template_2026-09-12.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 18432,
+      "synthetic_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "kind": "same_sha256_different_person",
+      "materialization_spec": "Byte-identical SHA-256 to file_01_text_pdf, uploaded by Account B for isolated person_zhou_qihang.",
+      "expected_pipeline": {
+        "stage": "per_person_store",
+        "import_job_status": "needs_review",
+        "dedup_outcome": "new_attachment",
+        "must_succeed_independently": true,
+        "cross_person_existence_leaked": false,
+        "note": "Enforces UNIQUE(person_id, sha256) — NEVER global UNIQUE(sha256). Account B must never learn that 林明远 uploaded a file with the same digest."
+      }
+    },
+    {
+      "item_id": "file_06_name_mismatch_pdf",
+      "attachment_id": "att_lin_mingyuan_misnamed_pdf",
+      "target_person_id": "person_lin_mingyuan",
+      "uploaded_by_account_id": "acc_account_a",
+      "filename": "clinic_report_2026-09-15.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 16200,
+      "synthetic_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "kind": "name_mismatch_pdf",
+      "materialization_spec": "Generate synthetic PDF whose patient header reads '姓名：林明渊' while uploaded into target person_lin_mingyuan ('林明远').",
+      "expected_pipeline": {
+        "stage": "candidate_validation",
+        "import_job_status": "needs_review",
+        "dedup_outcome": "new_attachment",
+        "name_mismatch_flag": true,
+        "auto_assign_blocked": true,
+        "requires_manual_review": true
+      }
+    },
+    {
+      "item_id": "file_07_corrupted_zero_byte_pdf",
+      "attachment_id": null,
+      "target_person_id": "person_lin_mingyuan",
+      "uploaded_by_account_id": "acc_account_a",
+      "filename": "corrupted_empty_2026-09-12.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 0,
+      "synthetic_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "kind": "corrupted_zero_byte_file",
+      "materialization_spec": "Create an exact 0-byte file named corrupted_empty_2026-09-12.pdf.",
+      "expected_pipeline": {
+        "stage": "ingest_validation",
+        "import_job_status": "failed",
+        "error_code": "corrupted_or_empty_file",
+        "retryable": true,
+        "aborts_other_batch_items": false,
+        "ui_behavior": "Show explicit failure reason for this item while allowing sibling items in the batch to proceed."
+      }
+    },
+    {
+      "item_id": "file_08_synthetic_audio_clip",
+      "attachment_id": "att_lin_mingyuan_visit_audio",
+      "target_person_id": "person_lin_mingyuan",
+      "uploaded_by_account_id": "acc_account_a",
+      "filename": "clinic_visit_2026-09-12_synthetic.m4a",
+      "mime_type": "audio/mp4",
+      "size_bytes": 65536,
+      "duration_ms": 185000,
+      "consent_recorded": true,
+      "synthetic_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "kind": "synthetic_audio_recording",
+      "materialization_spec": "Generate short synthetic silent/tone audio container with participant consent flag recorded; mock transcript segment 02:14–02:48 (134000–168000 ms).",
+      "expected_pipeline": {
+        "stage": "store_raw_first_then_async_transcribe",
+        "import_job_status": "needs_review",
+        "requires_participant_consent": true,
+        "source_ref_granularity": "audio_timestamp_range",
+        "expected_segment_ms": [134000, 168000],
+        "distinguishes_speaker_attribution": [
+          "patient_self_report",
+          "clinician_opinion",
+          "model_summary"
+        ],
+        "when_compute_disabled": "raw_audio_preserved_and_playable_with_manual_notes"
+      }
+    }
+  ]
+}

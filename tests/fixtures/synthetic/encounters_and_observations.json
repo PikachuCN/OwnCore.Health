@@ -1,0 +1,549 @@
+{
+  "schema_version": "1.0.0",
+  "synthetic_only": true,
+  "disclaimer": "100% fictional clinical data covering Section 6 edge cases. Not real medical records and not medical advice.",
+  "source_refs": [
+    {
+      "source_ref_id": "sref_lin_mingyuan_lab_p2",
+      "person_id": "person_lin_mingyuan",
+      "attachment_id": "att_lin_mingyuan_blood_pdf",
+      "source_type": "pdf_page",
+      "page_number": 2,
+      "bbox_json": { "x": 42, "y": 218, "w": 510, "h": 96 },
+      "audio_start_ms": null,
+      "audio_end_ms": null,
+      "excerpt_label": "生化全项第 2 页：空腹静脉血糖与血尿酸"
+    },
+    {
+      "source_ref_id": "sref_lin_mingyuan_ultrasound_p1",
+      "person_id": "person_lin_mingyuan",
+      "attachment_id": "att_lin_mingyuan_thyroid_jpg",
+      "source_type": "image_region",
+      "page_number": 1,
+      "bbox_json": { "x": 64, "y": 420, "w": 680, "h": 140 },
+      "audio_start_ms": null,
+      "audio_end_ms": null,
+      "excerpt_label": "甲状腺超声扫描件：医生建议 3 个月后复查"
+    },
+    {
+      "source_ref_id": "sref_lin_mingyuan_audio_seg1",
+      "person_id": "person_lin_mingyuan",
+      "attachment_id": "att_lin_mingyuan_visit_audio",
+      "source_type": "audio_segment",
+      "page_number": null,
+      "bbox_json": null,
+      "audio_start_ms": 134000,
+      "audio_end_ms": 168000,
+      "excerpt_label": "合成门诊录音 02:14–02:48：医生口述复查与控嘌呤建议"
+    },
+    {
+      "source_ref_id": "sref_lin_xiaohe_cbc_p1",
+      "person_id": "person_lin_xiaohe",
+      "attachment_id": "att_lin_xiaohe_cbc_pdf",
+      "source_type": "pdf_page",
+      "page_number": 1,
+      "bbox_json": { "x": 38, "y": 190, "w": 490, "h": 110 },
+      "audio_start_ms": null,
+      "audio_end_ms": null,
+      "excerpt_label": "儿童血常规检验单第 1 页"
+    },
+    {
+      "source_ref_id": "sref_lin_mingyuan_misnamed_p1",
+      "person_id": "person_lin_mingyuan",
+      "attachment_id": "att_lin_mingyuan_misnamed_pdf",
+      "source_type": "pdf_page",
+      "page_number": 1,
+      "bbox_json": { "x": 50, "y": 80, "w": 260, "h": 44 },
+      "audio_start_ms": null,
+      "audio_end_ms": null,
+      "excerpt_label": "人名冲突样例原件第 1 页抬头姓名区（林明渊）"
+    },
+    {
+      "source_ref_id": "sref_zhou_qihang_lab_p1",
+      "person_id": "person_zhou_qihang",
+      "attachment_id": "att_zhou_qihang_same_hash_pdf",
+      "source_type": "pdf_page",
+      "page_number": 1,
+      "bbox_json": { "x": 40, "y": 210, "w": 480, "h": 90 },
+      "audio_start_ms": null,
+      "audio_end_ms": null,
+      "excerpt_label": "独立账户周启航合成报告第 1 页（Account A 不可访问）"
+    }
+  ],
+  "encounters": [
+    {
+      "encounter_id": "enc_20260912_lin_mingyuan_internal",
+      "person_id": "person_lin_mingyuan",
+      "title": "内分泌与代谢门诊复诊（同日就诊·成人）",
+      "facility_name": "云杉示范医院（虚构）",
+      "department": "内分泌与代谢科",
+      "encounter_type": "outpatient",
+      "occurred_at": "2026-09-12T09:10:00+08:00",
+      "sampled_at": "2026-09-12T07:45:00+08:00",
+      "recorded_at": "2026-09-13T20:30:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": "sref_lin_mingyuan_lab_p2",
+      "edge_case_tags": [
+        "same_day_multi_person_encounter",
+        "three_distinct_dates"
+      ],
+      "summary_notes": [
+        {
+          "attribution": "patient_self_report",
+          "text": "近期晚饭后偶有口干，家用血糖与血尿酸偶有波动。"
+        },
+        {
+          "attribution": "clinician_opinion",
+          "text": "空腹血糖轻度偏高、血尿酸偏高；维持清淡少高嘌呤饮食，3 个月后复查空腹血糖、血尿酸与甲状腺超声。"
+        }
+      ]
+    },
+    {
+      "encounter_id": "enc_20260912_lin_xiaohe_ent",
+      "person_id": "person_lin_xiaohe",
+      "title": "儿童耳鼻喉科过敏性鼻炎随访（同日就诊·儿童）",
+      "facility_name": "青禾儿童示范医院（虚构）",
+      "department": "耳鼻喉科",
+      "encounter_type": "outpatient",
+      "occurred_at": "2026-09-12T14:20:00+08:00",
+      "sampled_at": "2026-09-12T13:50:00+08:00",
+      "recorded_at": "2026-09-12T21:15:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": "sref_lin_xiaohe_cbc_p1",
+      "edge_case_tags": [
+        "same_day_multi_person_encounter",
+        "minor_guardian_scope"
+      ],
+      "summary_notes": [
+        {
+          "attribution": "patient_self_report",
+          "text": "监护人代述：换季晨起打喷嚏、流清涕持续一周，夜间轻度鼻塞。"
+        },
+        {
+          "attribution": "clinician_opinion",
+          "text": "继续规范使用每日鼻喷雾与生理盐水洗鼻，4 周后回访评估症状。"
+        }
+      ]
+    },
+    {
+      "encounter_id": "enc_20260912_zhou_qihang_checkup",
+      "person_id": "person_zhou_qihang",
+      "title": "独立账户同日年度体检（跨人隔离基准）",
+      "facility_name": "海湾示范健康中心（虚构）",
+      "department": "健康管理科",
+      "encounter_type": "physical_exam",
+      "occurred_at": "2026-09-12T10:00:00+08:00",
+      "sampled_at": "2026-09-12T08:15:00+08:00",
+      "recorded_at": "2026-09-12T19:00:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": "sref_zhou_qihang_lab_p1",
+      "edge_case_tags": [
+        "same_day_cross_account_isolation",
+        "deny_account_a"
+      ],
+      "summary_notes": [
+        {
+          "attribution": "clinician_opinion",
+          "text": "合成隔离测试记录：Account A 绝不可读取或通过搜索感知此就诊。"
+        }
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "observation_id": "obs_lin_mingyuan_glu_fingerstick_mmol",
+      "person_id": "person_lin_mingyuan",
+      "encounter_id": "enc_20260912_lin_mingyuan_internal",
+      "metric_code": "blood_glucose",
+      "metric_name": "血糖（指尖采血）",
+      "body_zone": "metabolic",
+      "value_raw": "6.4",
+      "unit_raw": "mmol/L",
+      "ref_range_raw": "3.9-6.1 mmol/L",
+      "abnormal_flag": "high",
+      "context_tag": "fasting",
+      "source_device": "home_fingerstick_meter_demo_a",
+      "measurement_method": "capillary_fingerstick",
+      "dedup_key": "meter_a:20260912071500:seq01",
+      "occurred_at": "2026-09-12T07:15:00+08:00",
+      "sampled_at": "2026-09-12T07:15:00+08:00",
+      "sampled_tz": "Asia/Shanghai",
+      "recorded_at": "2026-09-12T07:18:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": null,
+      "edge_case_tags": [
+        "unit_mmol_l",
+        "device_fingerstick",
+        "reported_abnormal_high",
+        "metabolic_zone_not_pancreas"
+      ]
+    },
+    {
+      "observation_id": "obs_lin_mingyuan_glu_cgm_mgdl",
+      "person_id": "person_lin_mingyuan",
+      "encounter_id": "enc_20260912_lin_mingyuan_internal",
+      "metric_code": "blood_glucose",
+      "metric_name": "动态血糖（CGM）",
+      "body_zone": "metabolic",
+      "value_raw": "148",
+      "unit_raw": "mg/dL",
+      "ref_range_raw": "70-140 mg/dL",
+      "abnormal_flag": "high",
+      "context_tag": "postprandial",
+      "source_device": "cgm_sensor_demo_v2",
+      "measurement_method": "interstitial_cgm",
+      "dedup_key": "cgm_v2:20260912093000:rec8841",
+      "occurred_at": "2026-09-12T09:30:00+08:00",
+      "sampled_at": "2026-09-12T09:30:00+08:00",
+      "sampled_tz": "Asia/Shanghai",
+      "recorded_at": "2026-09-12T09:35:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": null,
+      "edge_case_tags": [
+        "unit_mg_dl",
+        "device_cgm",
+        "reported_abnormal_high",
+        "do_not_mix_units_without_verified_conversion"
+      ]
+    },
+    {
+      "observation_id": "obs_lin_mingyuan_glu_same_minute_distinct",
+      "person_id": "person_lin_mingyuan",
+      "encounter_id": "enc_20260912_lin_mingyuan_internal",
+      "metric_code": "blood_glucose",
+      "metric_name": "血糖（复测指尖）",
+      "body_zone": "metabolic",
+      "value_raw": "6.2",
+      "unit_raw": "mmol/L",
+      "ref_range_raw": "3.9-6.1 mmol/L",
+      "abnormal_flag": "high",
+      "context_tag": "fasting",
+      "source_device": "home_fingerstick_meter_demo_a",
+      "measurement_method": "capillary_fingerstick",
+      "dedup_key": "meter_a:20260912071545:seq02",
+      "occurred_at": "2026-09-12T07:15:45+08:00",
+      "sampled_at": "2026-09-12T07:15:45+08:00",
+      "sampled_tz": "Asia/Shanghai",
+      "recorded_at": "2026-09-12T07:18:30+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": null,
+      "edge_case_tags": [
+        "same_minute_distinct_dedup_key",
+        "reported_abnormal_high",
+        "must_not_collapse_by_minute"
+      ]
+    },
+    {
+      "observation_id": "obs_lin_mingyuan_ua_hospital_umol",
+      "person_id": "person_lin_mingyuan",
+      "encounter_id": "enc_20260912_lin_mingyuan_internal",
+      "metric_code": "uric_acid",
+      "metric_name": "血清尿酸（医院静脉血）",
+      "body_zone": "metabolic",
+      "value_raw": "468",
+      "unit_raw": "μmol/L",
+      "ref_range_raw": "208-428 μmol/L",
+      "abnormal_flag": "high",
+      "context_tag": "fasting",
+      "source_device": "hospital_lab_chemistry_analyzer",
+      "measurement_method": "venous_serum",
+      "dedup_key": "lab_yunsan:20260912:ua:9021",
+      "occurred_at": "2026-09-12T07:45:00+08:00",
+      "sampled_at": "2026-09-12T07:45:00+08:00",
+      "sampled_tz": "Asia/Shanghai",
+      "recorded_at": "2026-09-13T20:30:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": "sref_lin_mingyuan_lab_p2",
+      "edge_case_tags": [
+        "unit_umol_l",
+        "source_hospital_lab",
+        "reported_abnormal_high",
+        "do_not_blindly_merge_with_home_meter"
+      ]
+    },
+    {
+      "observation_id": "obs_lin_mingyuan_ua_home_mgdl",
+      "person_id": "person_lin_mingyuan",
+      "encounter_id": null,
+      "metric_code": "uric_acid",
+      "metric_name": "尿酸（家用仪指尖血）",
+      "body_zone": "metabolic",
+      "value_raw": "7.5",
+      "unit_raw": "mg/dL",
+      "ref_range_raw": "3.5-7.2 mg/dL",
+      "abnormal_flag": "high",
+      "context_tag": "fasting",
+      "source_device": "home_uric_meter_demo_b",
+      "measurement_method": "capillary_home_meter",
+      "dedup_key": "uric_b:202609180730:014",
+      "occurred_at": "2026-09-18T07:30:00+08:00",
+      "sampled_at": "2026-09-18T07:30:00+08:00",
+      "sampled_tz": "Asia/Shanghai",
+      "recorded_at": "2026-09-18T07:32:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": null,
+      "edge_case_tags": [
+        "unit_mg_dl",
+        "source_home_meter",
+        "reported_abnormal_high",
+        "do_not_blindly_merge_with_hospital_serum"
+      ]
+    },
+    {
+      "observation_id": "obs_lin_mingyuan_glu_missing_fields",
+      "person_id": "person_lin_mingyuan",
+      "encounter_id": null,
+      "metric_code": "blood_glucose",
+      "metric_name": "血糖（缺参考范围与未知餐次样例）",
+      "body_zone": "metabolic",
+      "value_raw": "7.1",
+      "unit_raw": "mmol/L",
+      "ref_range_raw": null,
+      "abnormal_flag": "unknown",
+      "context_tag": "unknown",
+      "source_device": "manual_entry",
+      "measurement_method": "capillary_fingerstick",
+      "dedup_key": null,
+      "occurred_at": "2026-09-20T15:10:00+08:00",
+      "sampled_at": "2026-09-20T15:10:00+08:00",
+      "sampled_tz": "Asia/Shanghai",
+      "recorded_at": "2026-09-20T15:12:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": null,
+      "edge_case_tags": [
+        "missing_ref_range_must_remain_null",
+        "unclassified_missing_ref",
+        "unknown_meal_context",
+        "never_render_green_healthy_badge"
+      ]
+    },
+    {
+      "observation_id": "obs_lin_xiaohe_eos_pct",
+      "person_id": "person_lin_xiaohe",
+      "encounter_id": "enc_20260912_lin_xiaohe_ent",
+      "metric_code": "eosinophil_percentage",
+      "metric_name": "嗜酸性粒细胞百分比",
+      "body_zone": "respiratory_ent",
+      "value_raw": "6.8",
+      "unit_raw": "%",
+      "ref_range_raw": "0.5-5.0 %",
+      "abnormal_flag": "high",
+      "context_tag": "unknown",
+      "source_device": "hospital_lab_hematology",
+      "measurement_method": "venous_whole_blood",
+      "dedup_key": "lab_qinghe:20260912:cbc:3102",
+      "occurred_at": "2026-09-12T13:50:00+08:00",
+      "sampled_at": "2026-09-12T13:50:00+08:00",
+      "sampled_tz": "Asia/Shanghai",
+      "recorded_at": "2026-09-12T21:15:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": "sref_lin_xiaohe_cbc_p1",
+      "edge_case_tags": [
+        "minor_observation",
+        "reported_abnormal_high",
+        "same_day_as_adult"
+      ]
+    },
+    {
+      "observation_id": "obs_zhou_qihang_glu_isolated",
+      "person_id": "person_zhou_qihang",
+      "encounter_id": "enc_20260912_zhou_qihang_checkup",
+      "metric_code": "blood_glucose",
+      "metric_name": "空腹血糖（隔离账户基准值）",
+      "body_zone": "metabolic",
+      "value_raw": "5.1",
+      "unit_raw": "mmol/L",
+      "ref_range_raw": "3.9-6.1 mmol/L",
+      "abnormal_flag": "normal",
+      "context_tag": "fasting",
+      "source_device": "hospital_lab_chemistry_analyzer",
+      "measurement_method": "venous_serum",
+      "dedup_key": "lab_haiwan:20260912:glu:7701",
+      "occurred_at": "2026-09-12T08:15:00+08:00",
+      "sampled_at": "2026-09-12T08:15:00+08:00",
+      "sampled_tz": "Asia/Shanghai",
+      "recorded_at": "2026-09-12T19:00:00+08:00",
+      "confirmation_status": "confirmed",
+      "source_ref_id": "sref_zhou_qihang_lab_p1",
+      "edge_case_tags": [
+        "cross_person_isolation_sentinel",
+        "within_reported_ref",
+        "must_not_leak_to_account_a"
+      ]
+    }
+  ],
+  "verification_edge_cases": [
+    {
+      "case_id": "verify_name_mismatch_lin_mingyuan",
+      "target_person_id": "person_lin_mingyuan",
+      "target_person_name": "林明远",
+      "extracted_patient_name": "林明渊",
+      "source_ref_id": "sref_lin_mingyuan_misnamed_p1",
+      "confirmation_status": "pending_review",
+      "requires_manual_review": true,
+      "auto_assign_blocked": true,
+      "block_reason": "patient_name_mismatch",
+      "ui_warning_copy": "原件姓名「林明渊」与当前档案「林明远」不一致，已拦截自动分档，请核对原件后决定驳回或改归正确档案。"
+    },
+    {
+      "case_id": "verify_ocr_decimal_anomaly",
+      "target_person_id": "person_lin_mingyuan",
+      "source_ref_id": "sref_lin_mingyuan_lab_p2",
+      "field": "blood_glucose",
+      "ocr_raw_text": "64 mmol/L",
+      "suspected_true_value": "6.4 mmol/L",
+      "confirmation_status": "pending_review",
+      "requires_manual_review": true,
+      "silent_publish_blocked": true,
+      "block_reason": "ocr_decimal_or_unit_suspect",
+      "ui_warning_copy": "OCR 识别数值「64 mmol/L」存在小数点或单位异常风险，禁止静默发布，请对照原件第 2 页手动确认。"
+    }
+  ],
+  "follow_ups": [
+    {
+      "follow_up_id": "fup_lin_mingyuan_doctor_explicit",
+      "person_id": "person_lin_mingyuan",
+      "encounter_id": "enc_20260912_lin_mingyuan_internal",
+      "title": "复查甲状腺超声、空腹血糖与血清尿酸",
+      "due_date": "2026-12-12",
+      "date_source": "doctor_explicit",
+      "status": "pending",
+      "confirmation_status": "confirmed",
+      "source_ref_id": "sref_lin_mingyuan_ultrasound_p1",
+      "basis_text": "医生于 2026-09-12 门诊病历与超声结论中明确写明「3 个月后复查」。"
+    },
+    {
+      "follow_up_id": "fup_lin_mingyuan_inferred_pending",
+      "person_id": "person_lin_mingyuan",
+      "encounter_id": "enc_20260912_lin_mingyuan_internal",
+      "title": "血尿酸饮食调整后阶段性复测（推测日期待确认）",
+      "due_date": "2026-10-24",
+      "date_source": "inferred_pending",
+      "status": "pending",
+      "confirmation_status": "pending_review",
+      "source_ref_id": "sref_lin_mingyuan_audio_seg1",
+      "basis_text": "根据门诊记录「近期饮食调整后可复查血尿酸」推测，未写明具体日期，必须由本人确认后才生效。"
+    },
+    {
+      "follow_up_id": "fup_lin_xiaohe_user_set",
+      "person_id": "person_lin_xiaohe",
+      "encounter_id": "enc_20260912_lin_xiaohe_ent",
+      "title": "耳鼻喉科过敏性鼻炎 4 周复诊",
+      "due_date": "2026-10-10",
+      "date_source": "user_set",
+      "status": "due",
+      "confirmation_status": "confirmed",
+      "source_ref_id": "sref_lin_xiaohe_cbc_p1",
+      "basis_text": "监护人根据门诊沟通自行设定的 4 周复诊提醒日期。"
+    }
+  ],
+  "care_goals_and_dietary_notes": [
+    {
+      "care_goal_id": "cg_lin_mingyuan_non_doctor_diet_note",
+      "person_id": "person_lin_mingyuan",
+      "category": "diet_restriction",
+      "title": "晚饭后尽量不喝含糖饮料、少吃高嘌呤夜宵",
+      "is_medical_order": false,
+      "source_attribution": "family_note",
+      "source_ref_id": null,
+      "responsible_person": "林明远（本人）",
+      "agreed_action": "工作日晚餐后改喝白水或淡茶，记录每周执行天数。",
+      "next_review_at": "2026-09-26",
+      "status": "active",
+      "progress_note": "本周已记录 4 天，属于家庭自记生活约定，绝不展示为医生医嘱。"
+    },
+    {
+      "care_goal_id": "cg_lin_mingyuan_doctor_backed_hydration",
+      "person_id": "person_lin_mingyuan",
+      "category": "diet_restriction",
+      "title": "每日充足饮水并控制高嘌呤摄入（有医生记录依据）",
+      "is_medical_order": true,
+      "source_attribution": "clinician_opinion",
+      "source_ref_id": "sref_lin_mingyuan_audio_seg1",
+      "responsible_person": "林明远（本人）",
+      "agreed_action": "白开水每日约 2000 ml，限制动物内脏与浓肉汤，来源可回跳录音 02:14–02:48。",
+      "next_review_at": "2026-10-12",
+      "status": "active",
+      "progress_note": "本周进行中；当前活跃生活目标 2 / 3（上限 3 件，不适用于处方、就医与复查提醒）。"
+    }
+  ],
+  "medication_plans_and_dose_events": {
+    "plans": [
+      {
+        "plan_id": "mplan_lin_xiaohe_nasal_spray",
+        "person_id": "person_lin_xiaohe",
+        "medication_name": "合成示例生理性海水鼻喷雾",
+        "schedule_description": "每日早晚各一次，每次每侧 1 喷",
+        "status": "active",
+        "started_at": "2026-09-12T20:00:00+08:00",
+        "stopped_at": null,
+        "source_ref_id": "sref_lin_xiaohe_cbc_p1"
+      },
+      {
+        "plan_id": "mplan_lin_xiaohe_stopped_syrup",
+        "person_id": "person_lin_xiaohe",
+        "medication_name": "合成示例短期抗过敏滴剂（已停药，保留历史）",
+        "schedule_description": "每晚睡前 1 次（原 7 天疗程）",
+        "status": "stopped",
+        "started_at": "2026-09-01T20:30:00+08:00",
+        "stopped_at": "2026-09-08T21:00:00+08:00",
+        "history_preserved_invariant": true
+      }
+    ],
+    "dose_events": [
+      {
+        "dose_event_id": "dose_lin_xiaohe_01",
+        "person_id": "person_lin_xiaohe",
+        "plan_id": "mplan_lin_xiaohe_nasal_spray",
+        "scheduled_at": "2026-09-13T08:00:00+08:00",
+        "status": "taken",
+        "actual_time": "2026-09-13T08:12:00+08:00",
+        "actual_dose": "每侧 1 喷",
+        "auto_catchup_suggested": false
+      },
+      {
+        "dose_event_id": "dose_lin_xiaohe_02",
+        "person_id": "person_lin_xiaohe",
+        "plan_id": "mplan_lin_xiaohe_nasal_spray",
+        "scheduled_at": "2026-09-13T20:00:00+08:00",
+        "status": "snoozed",
+        "actual_time": null,
+        "actual_dose": null,
+        "note": "外出晚归，延后 30 分钟提醒",
+        "auto_catchup_suggested": false
+      },
+      {
+        "dose_event_id": "dose_lin_xiaohe_03",
+        "person_id": "person_lin_xiaohe",
+        "plan_id": "mplan_lin_xiaohe_nasal_spray",
+        "scheduled_at": "2026-09-14T08:00:00+08:00",
+        "status": "unknown",
+        "actual_time": null,
+        "actual_dose": null,
+        "note": "未打卡状态为 unknown，不等同于漏服，绝不自动建议补服",
+        "auto_catchup_suggested": false
+      },
+      {
+        "dose_event_id": "dose_lin_xiaohe_04",
+        "person_id": "person_lin_xiaohe",
+        "plan_id": "mplan_lin_xiaohe_nasal_spray",
+        "scheduled_at": "2026-09-14T20:00:00+08:00",
+        "status": "backfilled",
+        "actual_time": "2026-09-14T20:40:00+08:00",
+        "actual_dose": "每侧 1 喷（次日补记）",
+        "auto_catchup_suggested": false
+      },
+      {
+        "dose_event_id": "dose_lin_xiaohe_05",
+        "person_id": "person_lin_xiaohe",
+        "plan_id": "mplan_lin_xiaohe_nasal_spray",
+        "scheduled_at": "2026-09-15T08:00:00+08:00",
+        "status": "skipped",
+        "actual_time": null,
+        "actual_dose": null,
+        "note": "早起忘记携带，明确标记跳过，不自动建议加倍补喷",
+        "auto_catchup_suggested": false
+      }
+    ]
+  }
+}
