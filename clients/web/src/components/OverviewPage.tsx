@@ -3,24 +3,40 @@ import {
   Activity,
   AlertCircle,
   ArrowRight,
+  Bone,
+  Calendar,
   CalendarClock,
-  Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  CircleDot,
   ClipboardList,
   Clock,
+  Eye,
+  FileText,
+  HeartPulse,
+  History,
   Layers,
-  Minus,
   MinusCircle,
   PauseCircle,
   Pill,
   Plus,
   Slash,
-  TrendingDown,
+  Stethoscope,
   TrendingUp,
+  Wind,
+  X,
+  type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
+import { BodyAtlasSvg } from '@/components/BodyAtlasSvg';
 import {
   MedicationPicker,
   type MedicationSelection,
@@ -31,17 +47,15 @@ import {
   BodyRegionStatusPill,
   Button,
   Card,
-  EmptyState,
   FieldLabel,
-  HeroStat,
   INPUT_CLASS,
   InlineAlert,
   InnerCard,
   Modal,
   OfflineBanner,
-  SectionHeader,
+  PersonAvatar,
   StatusPill,
-  type HeroDeltaTone,
+  ThreeDateStrip,
 } from '@/components/ui';
 import {
   ApiError,
@@ -49,28 +63,37 @@ import {
   createIdempotencyKey,
   createMedicationPlan,
   getPersonOverview,
+  getPersonTimeline,
   listMedicationPlans,
   updateMedicationPlan,
 } from '@/lib/api';
 import { getPersonRole } from '@/lib/auth';
 import {
+  attributionRoleLabel,
   bodyRegionLabel,
   canManagePerson,
   canWriteDoseOrVitals,
+  confirmationStatusLabel,
   followUpDateSourceLabel,
   followUpStatusLabel,
   formatDate,
   formatShortDate,
   medicationPlanStatusLabel,
-  parseRefRange,
+  roleLabel,
+  timelineTypeLabel,
   todayDateStr,
 } from '@/lib/format';
 import type {
+  BodyRegionCard,
+  BodyRegionStatus,
   CreateMedicationPlanRequest,
   DoseStatus,
+  FollowUp,
   MedicationPlan,
   MetricPoint,
   PersonWithGrant,
+  SourceViewerTarget,
+  TimelineItem,
 } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -84,6 +107,65 @@ const FREQUENCY_OPTIONS: { value: FrequencyOption; label: string }[] = [
   { value: 'prn', label: '按需使用' },
   { value: 'custom', label: '自定义' },
 ];
+
+const REGION_STATUS_PRIORITY: Record<BodyRegionStatus, number> = {
+  report_abnormal: 0,
+  follow_up_needed: 1,
+  has_records: 2,
+  no_data: 3,
+};
+
+function useIsDesktopViewport(): boolean {
+  const [isDesktop, setIsDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true;
+    return window.matchMedia('(min-width: 768px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (event: MediaQueryListEvent) => {
+      setIsDesktop(event.matches);
+    };
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return isDesktop;
+}
+
+function getRegionIcon(regionCode: string): LucideIcon {
+  switch (regionCode) {
+    case 'metabolic':
+      return Layers;
+    case 'thyroid':
+      return Stethoscope;
+    case 'cardiovascular':
+      return HeartPulse;
+    case 'respiratory':
+      return Wind;
+    case 'digestive':
+      return Activity;
+    case 'musculoskeletal':
+      return Bone;
+    default:
+      return CircleDot;
+  }
+}
+
+function pickDefaultRegionCode(regions: BodyRegionCard[]): string {
+  if (regions.length === 0) return 'metabolic';
+  const abnormal = regions.find((r) => r.status === 'report_abnormal');
+  if (abnormal) return abnormal.region_code;
+  const followUp = regions.find((r) => r.status === 'follow_up_needed');
+  if (followUp) return followUp.region_code;
+  const withRecords = regions.find((r) => r.status === 'has_records');
+  if (withRecords) return withRecords.region_code;
+  const metabolic = regions.find((r) => r.region_code === 'metabolic');
+  if (metabolic) return metabolic.region_code;
+  return regions[0]!.region_code;
+}
 
 function normalizeRouteCode(rawRoute?: string | null): string {
   const clean = (rawRoute ?? '').trim().toLowerCase();
@@ -120,22 +202,82 @@ function isPointAbnormal(flag: MetricPoint['abnormal_flag']): boolean {
   );
 }
 
-function formatSignedDelta(delta: number, referenceMagnitude: number): string {
-  const decimals = referenceMagnitude >= 100 ? 0 : 1;
-  const formatted = Math.abs(delta).toFixed(decimals);
-  if (Number(formatted) === 0) return '0';
-  return `${delta > 0 ? '+' : '-'}${formatted}`;
+function extractItemYear(item: TimelineItem): string | null {
+  const raw = item.occurred_at || item.sampled_at || item.recorded_at;
+  if (!raw) return null;
+  const match = raw.match(/^(\d{4})/);
+  if (match && match[1]) return match[1];
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    return String(parsed.getFullYear());
+  }
+  return null;
+}
+
+function buildSourceTarget(
+  personId: string,
+  item: TimelineItem,
+): SourceViewerTarget | null {
+  if (!item.attachment_id) return null;
+  return {
+    personId,
+    attachmentId: item.attachment_id,
+    title: item.title,
+    filename: item.attachment_filename,
+    mimeType: item.attachment_mime_type,
+    sourceRefId: item.source_ref_id,
+    attributionRole: item.attribution_role,
+    pageNumber: item.page_number,
+    occurredAt: item.occurred_at,
+  };
+}
+
+function CompactRegionStatusBadge({ status }: { status: BodyRegionStatus }) {
+  switch (status) {
+    case 'report_abnormal':
+      return (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive-border bg-destructive-surface px-2 py-0.5 text-[10px] font-medium text-destructive">
+          <AlertCircle className="h-3 w-3 shrink-0 stroke-[1.75]" aria-hidden="true" />
+          <span>异常</span>
+        </span>
+      );
+    case 'follow_up_needed':
+      return (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning-border bg-warning-surface px-2 py-0.5 text-[10px] font-medium text-warning">
+          <Clock className="h-3 w-3 shrink-0 stroke-[1.75]" aria-hidden="true" />
+          <span>需复查</span>
+        </span>
+      );
+    case 'has_records':
+      return (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent-lavender-border bg-accent-lavender-soft px-2 py-0.5 text-[10px] font-medium text-accent-lavender-fg">
+          <FileText className="h-3 w-3 shrink-0 stroke-[1.75]" aria-hidden="true" />
+          <span>有记录</span>
+        </span>
+      );
+    case 'no_data':
+    default:
+      // Neutral warm gray — NEVER green for no_data
+      return (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-nodata-border bg-nodata-bg px-2 py-0.5 text-[10px] font-medium text-nodata-fg">
+          <MinusCircle className="h-3 w-3 shrink-0 stroke-[1.6]" aria-hidden="true" />
+          <span>暂无资料</span>
+        </span>
+      );
+  }
 }
 
 export function OverviewPage({
   person,
   onNavigate,
+  onOpenSource,
 }: {
   person: PersonWithGrant;
   onNavigate: (tab: NavTab) => void;
+  onOpenSource: (target: SourceViewerTarget) => void;
 }) {
   const queryClient = useQueryClient();
-  const gaugeGradId = `owncoreGauge-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const isDesktop = useIsDesktopViewport();
   const personIdRef = useRef(person.id);
   personIdRef.current = person.id;
 
@@ -143,6 +285,8 @@ export function OverviewPage({
   const canManage = canManagePerson(role);
   const canCheckIn = canWriteDoseOrVitals(role);
 
+  const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
+  const [selectedYear, setSelectedYear] = useState<string | null>(null);
   const [showHistoricalMeds, setShowHistoricalMeds] = useState(false);
   const [addMedOpen, setAddMedOpen] = useState(false);
   const [medDetailsExpanded, setMedDetailsExpanded] = useState(false);
@@ -165,8 +309,10 @@ export function OverviewPage({
   const [medPrescriber, setMedPrescriber] = useState('');
   const [medIsPrescription, setMedIsPrescription] = useState(true);
 
-  // Immediately clear all person-scoped UI, feedback, modals, and medication drafts on person switch
+  // Strict cross-person state reset on every person switch
   useEffect(() => {
+    setSelectedRegion(null);
+    setSelectedYear(null);
     setShowHistoricalMeds(false);
     setAddMedOpen(false);
     setStopTarget(null);
@@ -188,6 +334,11 @@ export function OverviewPage({
   const overviewQuery = useQuery({
     queryKey: ['person', person.id, 'overview'],
     queryFn: ({ signal }) => getPersonOverview(person.id, signal),
+  });
+
+  const timelineQuery = useQuery({
+    queryKey: ['person', person.id, 'timeline', 'overview-60'],
+    queryFn: ({ signal }) => getPersonTimeline(person.id, { limit: 60 }, signal),
   });
 
   const allPlansQuery = useQuery({
@@ -223,7 +374,9 @@ export function OverviewPage({
       );
     },
     onSuccess: (_data, vars) => {
-      void queryClient.invalidateQueries({ queryKey: ['person', vars.personId] });
+      void queryClient.invalidateQueries({
+        queryKey: ['person', vars.personId],
+      });
       if (vars.personId !== personIdRef.current) return;
       if (vars.status === 'skipped') {
         setFeedback({
@@ -258,7 +411,9 @@ export function OverviewPage({
       ),
     onSuccess: (created, vars) => {
       const targetPersonId = created.person_id || vars.personId;
-      void queryClient.invalidateQueries({ queryKey: ['person', targetPersonId] });
+      void queryClient.invalidateQueries({
+        queryKey: ['person', targetPersonId],
+      });
       if (targetPersonId !== personIdRef.current) return;
       setAddMedOpen(false);
       resetMedForm();
@@ -290,7 +445,9 @@ export function OverviewPage({
       }),
     onSuccess: (updated, vars) => {
       const targetPersonId = updated.person_id || vars.personId;
-      void queryClient.invalidateQueries({ queryKey: ['person', targetPersonId] });
+      void queryClient.invalidateQueries({
+        queryKey: ['person', targetPersonId],
+      });
       if (targetPersonId !== personIdRef.current) return;
       setStopTarget(null);
       setStopReason('');
@@ -371,122 +528,176 @@ export function OverviewPage({
     });
   }
 
+  function scrollToTrendChart() {
+    const el = document.getElementById('overview-trend-chart');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
   const overview = overviewQuery.data;
+  const timelineItems = timelineQuery.data?.items ?? [];
+  const bodyRegions = overview?.body_regions ?? [];
 
-  // Derive primary metric hero summary & sparkline points safely
-  const primaryHero = useMemo(() => {
-    const seriesList = overview?.metric_series ?? [];
-    if (seriesList.length === 0) return null;
-
-    const chosen =
-      seriesList.find((s) => s.points.length > 0) ?? seriesList[0] ?? null;
-    if (!chosen) return null;
-
-    const numeric = chosen.points
-      .map((pt) => {
-        const val =
-          pt.value_num !== null && pt.value_num !== undefined
-            ? pt.value_num
-            : Number(pt.value_raw);
-        const ts = new Date(pt.sampled_at).getTime();
-        return { point: pt, val, ts };
-      })
-      .filter((item) => Number.isFinite(item.val) && Number.isFinite(item.ts))
-      .sort((a, b) => a.ts - b.ts);
-
-    const latest = numeric[numeric.length - 1] ?? null;
-    const earliest = numeric[0] ?? null;
-    const sparkPoints = numeric.slice(-7);
-
-    let minSpark = 0;
-    let maxSpark = 1;
-    if (sparkPoints.length > 0) {
-      const vals = sparkPoints.map((p) => p.val);
-      minSpark = Math.min(...vals);
-      maxSpark = Math.max(...vals);
+  // Auto-default selectedRegion to highest-priority region with data
+  const effectiveSelectedRegion = useMemo(() => {
+    if (
+      selectedRegion &&
+      bodyRegions.some((r) => r.region_code === selectedRegion)
+    ) {
+      return selectedRegion;
     }
+    return pickDefaultRegionCode(bodyRegions);
+  }, [selectedRegion, bodyRegions]);
 
-    let deltaText: string | undefined;
-    let deltaContext: string | undefined;
-    let deltaTone: HeroDeltaTone = 'neutral';
-    let deltaIcon = Minus;
-
-    if (latest && earliest && numeric.length >= 2) {
-      const diff = latest.val - earliest.val;
-      const signed = formatSignedDelta(
-        diff,
-        Math.max(Math.abs(latest.val), Math.abs(earliest.val)),
-      );
-      if (signed === '0') {
-        deltaText = '持平';
-        deltaContext = 'vs 起始';
-        deltaTone = 'neutral';
-        deltaIcon = Minus;
-      } else {
-        deltaText = signed;
-        deltaContext = 'vs 起始';
-        deltaIcon = diff < 0 ? TrendingDown : TrendingUp;
-
-        const ref = parseRefRange(chosen.ref_range_raw);
-        if (latest.point.abnormal_flag === 'normal') {
-          deltaTone = 'sage';
-        } else if (ref) {
-          const mid = (ref.low + ref.high) / 2;
-          const movedCloser =
-            Math.abs(latest.val - mid) < Math.abs(earliest.val - mid);
-          deltaTone = movedCloser ? 'sage' : 'coral';
-        } else if (diff < 0 && latest.point.abnormal_flag !== 'low') {
-          deltaTone = 'sage';
-        } else {
-          deltaTone = 'coral';
-        }
-      }
-    } else if (latest) {
-      deltaText = formatShortDate(latest.point.sampled_at);
-      deltaContext = '首条读数';
-      deltaTone = 'neutral';
-      deltaIcon = Activity;
-    }
-
-    const bars = sparkPoints.map((item) => {
-      const ratio =
-        maxSpark - minSpark > 0.0001
-          ? (item.val - minSpark) / (maxSpark - minSpark)
-          : 0.6;
-      return {
-        id: item.point.observation_id,
-        pct: Math.round(26 + ratio * 74),
-        abnormal: isPointAbnormal(item.point.abnormal_flag),
-        label: `${formatShortDate(item.point.sampled_at)} · ${item.point.value_raw} ${item.point.unit_raw}`,
-      };
-    });
-
+  const activeRegionCard = useMemo<BodyRegionCard>(() => {
+    const found = bodyRegions.find(
+      (r) => r.region_code === effectiveSelectedRegion,
+    );
+    if (found) return found;
     return {
-      series: chosen,
-      latest,
-      bars,
-      deltaText,
-      deltaContext,
-      deltaTone,
-      deltaIcon,
+      region_code: effectiveSelectedRegion || 'metabolic',
+      region_label: bodyRegionLabel(effectiveSelectedRegion || 'metabolic'),
+      status: 'no_data',
+      latest_evidence: '',
+      next_step: '',
+      record_count: 0,
+      latest_occurred_at: null,
     };
+  }, [bodyRegions, effectiveSelectedRegion]);
+
+  // Latest 2-3 unit-separated readings for Left Column quick summary
+  const latestReadings = useMemo(() => {
+    const seriesList = overview?.metric_series ?? [];
+    const results: {
+      seriesKey: string;
+      metricName: string;
+      deviceLabel: string;
+      bodyRegion: string;
+      valueRaw: string;
+      unitRaw: string;
+      abnormal: boolean;
+      sampledAt: string;
+    }[] = [];
+
+    for (const s of seriesList) {
+      if (!s.points || s.points.length === 0) continue;
+      const sorted = [...s.points].sort(
+        (a, b) =>
+          new Date(b.sampled_at).getTime() - new Date(a.sampled_at).getTime(),
+      );
+      const latest = sorted[0];
+      if (!latest) continue;
+      results.push({
+        seriesKey: s.series_key,
+        metricName: s.metric_name,
+        deviceLabel: s.source_device_label || s.source_device,
+        bodyRegion: s.body_region,
+        valueRaw: latest.value_raw,
+        unitRaw: s.unit_raw,
+        abnormal: isPointAbnormal(latest.abnormal_flag),
+        sampledAt: latest.sampled_at,
+      });
+    }
+
+    return results.slice(0, 3);
   }, [overview?.metric_series]);
+
+  // Other parallel non-selected regions with data (Section 3A: never hide parallel topics)
+  const otherFocusRegions = useMemo(() => {
+    return bodyRegions
+      .filter(
+        (r) =>
+          r.region_code !== activeRegionCard.region_code &&
+          r.status !== 'no_data',
+      )
+      .sort(
+        (a, b) =>
+          (REGION_STATUS_PRIORITY[a.status] ?? 9) -
+          (REGION_STATUS_PRIORITY[b.status] ?? 9),
+      );
+  }, [bodyRegions, activeRegionCard.region_code]);
+
+  // Linked upcoming follow-ups for the currently selected region
+  const regionFollowUps = useMemo<FollowUp[]>(() => {
+    const upcoming = overview?.upcoming_follow_ups ?? [];
+    const exact = upcoming.filter(
+      (fu) => fu.body_region === activeRegionCard.region_code,
+    );
+    if (exact.length > 0) return exact;
+    return upcoming.filter((fu) =>
+      fu.title.includes(activeRegionCard.region_label),
+    );
+  }, [
+    overview?.upcoming_follow_ups,
+    activeRegionCard.region_code,
+    activeRegionCard.region_label,
+  ]);
+
+  // Matching timeline items for the selected region (latest evidence + latest source attachment)
+  const { latestRegionItem, latestRegionAttachmentItem } = useMemo(() => {
+    const matched = timelineItems
+      .filter((item) => item.body_region === activeRegionCard.region_code)
+      .sort(
+        (a, b) =>
+          new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
+      );
+    const latest = matched[0] ?? null;
+    const withAttachment = matched.find((item) => Boolean(item.attachment_id)) ?? null;
+    return {
+      latestRegionItem: latest,
+      latestRegionAttachmentItem: withAttachment,
+    };
+  }, [timelineItems, activeRegionCard.region_code]);
+
+  // Yearly timeline groups extracted dynamically from timelineItems (chronological ascending)
+  const yearGroups = useMemo(() => {
+    const map = new Map<string, TimelineItem[]>();
+    for (const item of timelineItems) {
+      const y = extractItemYear(item);
+      if (!y) continue;
+      const list = map.get(y);
+      if (list) {
+        list.push(item);
+      } else {
+        map.set(y, [item]);
+      }
+    }
+    return Array.from(map.entries())
+      .sort(([yearA], [yearB]) => yearA.localeCompare(yearB))
+      .map(([year, items]) => {
+        const sorted = [...items].sort(
+          (a, b) =>
+            new Date(b.occurred_at).getTime() -
+            new Date(a.occurred_at).getTime(),
+        );
+        const attachmentCount = sorted.filter((i) =>
+          Boolean(i.attachment_id),
+        ).length;
+        return {
+          year,
+          count: sorted.length,
+          attachmentCount,
+          items: sorted,
+        };
+      });
+  }, [timelineItems]);
+
+  const activeYearGroup = useMemo(() => {
+    if (!selectedYear) return null;
+    return yearGroups.find((g) => g.year === selectedYear) ?? null;
+  }, [selectedYear, yearGroups]);
 
   if (overviewQuery.isPending) {
     return (
       <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-48 animate-pulse rounded-[22px] border border-border bg-card"
-            />
-          ))}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="h-[540px] animate-pulse rounded-[24px] border border-border bg-card lg:col-span-3" />
+          <div className="h-[540px] animate-pulse rounded-[26px] border border-border bg-card lg:col-span-5" />
+          <div className="h-[540px] animate-pulse rounded-[24px] border border-border bg-card lg:col-span-4" />
         </div>
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <div className="h-80 animate-pulse rounded-[22px] border border-border bg-card xl:col-span-8" />
-          <div className="h-80 animate-pulse rounded-[22px] border border-border bg-card xl:col-span-4" />
-        </div>
+        <div className="h-14 animate-pulse rounded-full border border-border bg-card" />
+        <div className="h-72 animate-pulse rounded-[22px] border border-border bg-card" />
       </div>
     );
   }
@@ -515,25 +726,911 @@ export function OverviewPage({
   const trackedRegions = overview.body_regions.filter(
     (r) => r.status !== 'no_data',
   ).length;
-  const dueOrOverdue =
-    overview.counts.due_follow_ups + overview.counts.overdue_follow_ups;
   const nextFollowUp = overview.upcoming_follow_ups[0] ?? null;
-
-  // Semi-circle SVG arc geometry (radius = 66, circumference half = pi * 66 = 207.35)
-  const arcLen = Math.PI * 66;
-  const gaugeRatio =
-    totalRegions > 0
-      ? trackedRegions === 0
-        ? 0
-        : Math.min(1, Math.max(0.14, trackedRegions / totalRegions))
-      : 0;
-  const gaugeDashOffset = arcLen * (1 - gaugeRatio);
+  const primaryRegionFollowUp = regionFollowUps[0] ?? null;
+  const sourceItemForRegion =
+    (latestRegionItem?.attachment_id ? latestRegionItem : null) ??
+    latestRegionAttachmentItem;
+  const regionSourceTarget = sourceItemForRegion
+    ? buildSourceTarget(person.id, sourceItemForRegion)
+    : null;
 
   const displayedMeds = showHistoricalMeds
     ? allPlansQuery.data?.items ?? overview.active_medications
     : overview.active_medications;
-  const topActiveMed = overview.active_medications[0] ?? null;
   const pickerPlans = allPlansQuery.data?.items ?? overview.active_medications;
+
+  // --- Shared Composable Sub-Sections ---
+
+  const memberProfileHeader = (
+    <div className="flex items-start gap-3">
+      <PersonAvatar
+        name={person.display_name}
+        personId={person.id}
+        size="lg"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <h1 className="truncate text-base font-semibold tracking-[-0.015em] text-foreground">
+            {person.display_name}
+          </h1>
+          <span className="inline-flex shrink-0 items-center rounded-full border border-accent-lavender-border bg-accent-lavender-soft px-2 py-0.5 text-[10px] font-medium text-accent-lavender-fg">
+            {roleLabel(role)}
+          </span>
+        </div>
+        <p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
+          {person.relation_label ? `${person.relation_label} · ` : ''}
+          资料更新至{' '}
+          {overview.data_updated_at
+            ? formatDate(overview.data_updated_at)
+            : '暂无资料'}
+        </p>
+        {person.birth_date && (
+          <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+            出生日期：{formatDate(person.birth_date)}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  const coreMetricsQuickView = (
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold tracking-[-0.01em] text-foreground">
+          核心体征快览
+        </h2>
+        <div className="flex items-center gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() => onNavigate('capture')}
+            className="font-medium text-accent-lavender-fg transition-colors hover:underline"
+          >
+            记数值
+          </button>
+          <span className="text-border" aria-hidden="true">
+            |
+          </span>
+          <button
+            type="button"
+            onClick={scrollToTrendChart}
+            className="inline-flex items-center gap-0.5 font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <span>看曲线</span>
+            <TrendingUp className="h-3 w-3 stroke-[1.75]" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {latestReadings.length === 0 ? (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-nodata-border bg-nodata-bg px-3 py-2.5 text-xs text-nodata-fg">
+          <span className="inline-flex items-center gap-1.5">
+            <MinusCircle className="h-3.5 w-3.5 shrink-0 stroke-[1.6]" aria-hidden="true" />
+            <span>暂无近期测量 · 待补录</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => onNavigate('capture')}
+            className="shrink-0 font-medium text-foreground hover:underline"
+          >
+            去记录
+          </button>
+        </div>
+      ) : (
+        <div
+          className={cn(
+            'grid gap-2',
+            isDesktop ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2',
+          )}
+        >
+          {latestReadings.map((item) => (
+            <button
+              key={item.seriesKey}
+              type="button"
+              onClick={() => {
+                if (item.bodyRegion) {
+                  setSelectedRegion(item.bodyRegion);
+                }
+                scrollToTrendChart();
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-2xl border border-border/85 bg-surface-subtle/55 px-3 py-2 text-left transition-colors hover:border-accent-lavender-border hover:bg-surface-subtle"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-foreground">
+                  {item.metricName}
+                </p>
+                <p className="truncate text-[10px] text-muted-foreground tabular-nums">
+                  {item.deviceLabel} · {formatShortDate(item.sampledAt)}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end">
+                <span className="inline-flex items-baseline gap-1 tabular-nums">
+                  {item.abnormal && (
+                    <AlertCircle
+                      className="h-3 w-3 shrink-0 self-center text-destructive stroke-[1.8]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
+                    className={cn(
+                      'text-sm font-medium tracking-[-0.02em]',
+                      item.abnormal ? 'text-destructive' : 'text-foreground',
+                    )}
+                  >
+                    {item.valueRaw}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    {item.unitRaw}
+                  </span>
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const regionDirectoryList = (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold tracking-[-0.01em] text-foreground">
+          身体分区列表
+        </h2>
+        <span className="text-[11px] text-muted-foreground tabular-nums">
+          已建档 {trackedRegions}/{totalRegions}
+        </span>
+      </div>
+      <div
+        role="group"
+        aria-label="身体分区快速切换列表"
+        className="space-y-1.5"
+      >
+        {overview.body_regions.map((region) => {
+          const isSelected = region.region_code === activeRegionCard.region_code;
+          const RegionIcon = getRegionIcon(region.region_code);
+          const isMetabolic = region.region_code === 'metabolic';
+          return (
+            <button
+              key={region.region_code}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => setSelectedRegion(region.region_code)}
+              className={cn(
+                'flex w-full items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                isSelected
+                  ? 'border-primary/25 bg-accent-lavender-soft/80 text-foreground shadow-[0_3px_12px_-6px_rgba(28,25,42,0.16)] dark:border-accent-lavender-border dark:bg-accent-lavender-soft'
+                  : 'border-transparent bg-surface-subtle/45 text-foreground hover:border-border hover:bg-surface-subtle',
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className={cn(
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border',
+                    isSelected
+                      ? 'border-accent-lavender-border bg-card text-accent-lavender-fg'
+                      : 'border-border/80 bg-card/85 text-muted-foreground',
+                  )}
+                >
+                  <RegionIcon
+                    className="h-3.5 w-3.5 stroke-[1.6]"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-semibold">
+                      {region.region_label}
+                    </span>
+                    {isMetabolic && (
+                      <span className="shrink-0 rounded-full border border-border bg-card px-1.5 py-0 text-[9px] font-medium text-muted-foreground">
+                        全身
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </span>
+              <CompactRegionStatusBadge status={region.status} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const selectedRegionDetailContent = (
+    <div className="space-y-3.5">
+      {/* Header: Region Name + Status Pill + Record Count */}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground">
+              {activeRegionCard.region_label}
+            </h2>
+            {activeRegionCard.region_code === 'metabolic' && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/80 bg-card/90 px-2 py-0.5 text-[10px] font-medium text-muted-foreground dark:border-border dark:bg-card/85">
+                <Layers className="h-2.5 w-2.5 stroke-[1.75]" aria-hidden="true" />
+                <span>全身性指标</span>
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+            {activeRegionCard.record_count > 0
+              ? `共关联 ${activeRegionCard.record_count} 条记录${activeRegionCard.latest_occurred_at ? ` · 最近 ${formatDate(activeRegionCard.latest_occurred_at)}` : ''}`
+              : '暂无已确认记录，按需补录或上传原件'}
+          </p>
+        </div>
+        <BodyRegionStatusPill status={activeRegionCard.status} />
+      </div>
+
+      {/* 2-Column Editorial Clarity Grid: 目前情况 & 先做 / 下一步 */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <InnerCard className="p-3.5">
+          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">
+            目前情况
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-foreground">
+            {activeRegionCard.latest_evidence || '暂无已确认记录'}
+          </p>
+          {activeRegionCard.status === 'report_abnormal' && (
+            <p className="mt-1.5 text-[10px] leading-snug text-destructive/85">
+              仅转述原件标注，非系统自动确诊结论
+            </p>
+          )}
+        </InnerCard>
+
+        <InnerCard className="p-3.5">
+          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">
+            先做 / 下一步
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-foreground">
+            {activeRegionCard.next_step || '按需补充检查报告、检验数值或门诊记录'}
+          </p>
+        </InnerCard>
+      </div>
+
+      {/* 复查日期 & 记录依据 (with 3 dates + 1-click 查看原件) */}
+      <InnerCard className="space-y-3 p-3.5">
+        {/* 复查日期 */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+              <CalendarClock className="h-3.5 w-3.5 stroke-[1.6]" aria-hidden="true" />
+              <span>复查日期</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('followups')}
+              className="text-[11px] font-medium text-accent-lavender-fg hover:underline"
+            >
+              管理复查
+            </button>
+          </div>
+
+          {primaryRegionFollowUp ? (
+            <div className="rounded-xl border border-border/80 bg-surface-subtle/55 px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <p className="text-xs font-semibold text-foreground">
+                  {primaryRegionFollowUp.title}
+                </p>
+                <StatusPill
+                  tone={
+                    primaryRegionFollowUp.status === 'overdue'
+                      ? 'abnormal'
+                      : primaryRegionFollowUp.status === 'due'
+                        ? 'warning'
+                        : 'neutral'
+                  }
+                  icon={
+                    primaryRegionFollowUp.status === 'overdue'
+                      ? AlertCircle
+                      : Clock
+                  }
+                  label={followUpStatusLabel(primaryRegionFollowUp.status)}
+                />
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                <span>日期：{formatDate(primaryRegionFollowUp.due_date)}</span>
+                <span aria-hidden="true">·</span>
+                <span className="rounded-full border border-border bg-card px-2 py-0 text-[10px] font-medium text-foreground">
+                  {followUpDateSourceLabel(primaryRegionFollowUp.date_source)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-nodata-fg">
+              本分区暂无待办复查安排
+            </p>
+          )}
+        </div>
+
+        {/* 记录依据 + 三类日期 */}
+        <div className="space-y-2 border-t border-border/80 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+              <FileText className="h-3.5 w-3.5 stroke-[1.6]" aria-hidden="true" />
+              <span>记录依据</span>
+            </span>
+            {latestRegionItem && (
+              <div className="flex flex-wrap items-center gap-1">
+                {latestRegionItem.attribution_role && (
+                  <span className="rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    {attributionRoleLabel(latestRegionItem.attribution_role)}
+                  </span>
+                )}
+                <span className="rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  {confirmationStatusLabel(latestRegionItem.confirmation_status)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {latestRegionItem ? (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-foreground">
+                {latestRegionItem.title}
+                {sourceItemForRegion?.page_number
+                  ? `（第 ${sourceItemForRegion.page_number} 页）`
+                  : ''}
+              </p>
+              <ThreeDateStrip
+                occurredAt={latestRegionItem.occurred_at}
+                sampledAt={latestRegionItem.sampled_at}
+                sampledTz={latestRegionItem.sampled_tz}
+                recordedAt={latestRegionItem.recorded_at}
+              />
+            </div>
+          ) : (
+            <p className="text-xs text-nodata-fg">
+              暂无匹配的时间线依据记录
+            </p>
+          )}
+
+          {/* Action Row: 查看原件 + 记一笔 */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {regionSourceTarget ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => onOpenSource(regionSourceTarget)}
+              >
+                <Eye className="h-3.5 w-3.5 stroke-[1.75]" />
+                <span>查看原件</span>
+                <ArrowRight className="h-3.5 w-3.5 stroke-[1.75]" />
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onNavigate('timeline')}
+              >
+                <Clock className="h-3.5 w-3.5 stroke-[1.6]" />
+                <span>查看时间线</span>
+              </Button>
+            )}
+            <Button
+              variant={regionSourceTarget ? 'outline' : 'primary'}
+              size="sm"
+              onClick={() => onNavigate('capture')}
+            >
+              <Plus className="h-3.5 w-3.5 stroke-[1.75]" />
+              <span>记一笔</span>
+            </Button>
+          </div>
+        </div>
+      </InnerCard>
+    </div>
+  );
+
+  const selectedRegionDetailCard =
+    activeRegionCard.status === 'report_abnormal' ? (
+      <AmbientCard tone="blush" className="p-4.5 sm:p-5">
+        {selectedRegionDetailContent}
+      </AmbientCard>
+    ) : activeRegionCard.status === 'follow_up_needed' ? (
+      <AmbientCard tone="peach" className="p-4.5 sm:p-5">
+        {selectedRegionDetailContent}
+      </AmbientCard>
+    ) : activeRegionCard.status === 'has_records' ? (
+      <AmbientCard tone="lavender" className="p-4.5 sm:p-5">
+        {selectedRegionDetailContent}
+      </AmbientCard>
+    ) : (
+      /* no_data strictly uses neutral warm mist — NEVER sage/green */
+      <Card className="bg-surface-subtle/45 p-4.5 sm:p-5">
+        {selectedRegionDetailContent}
+      </Card>
+    );
+
+  const otherTopicsAndPendingCard = (
+    <Card className="space-y-3.5 p-4.5">
+      {/* Pending Import Review Alert Banner */}
+      {overview.counts.pending_imports > 0 && (
+        <div
+          role="alert"
+          className="flex flex-col gap-2.5 rounded-2xl border border-warning-border bg-warning-surface/80 p-3.5"
+        >
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-card/90 text-warning">
+              <ClipboardList className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="text-xs font-semibold text-warning tabular-nums">
+                {overview.counts.pending_imports} 项待核对导入
+              </p>
+              <p className="text-[11px] leading-relaxed text-warning/90">
+                存在待人工复核的原件草稿或姓名冲突拦截，核对确认后才会发布至正式档案。
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center justify-end">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => onNavigate('capture')}
+            >
+              <span>立即核对</span>
+              <ArrowRight className="h-3.5 w-3.5 stroke-[1.75]" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Other Parallel Active/Follow-up Regions (Section 3A) */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold tracking-[-0.01em] text-foreground">
+            其他关注专题
+          </h2>
+          <span className="text-[11px] text-muted-foreground tabular-nums">
+            {otherFocusRegions.length} 项并行可见
+          </span>
+        </div>
+
+        {otherFocusRegions.length === 0 ? (
+          <div className="rounded-2xl border border-nodata-border bg-nodata-bg px-3.5 py-3 text-xs text-nodata-fg">
+            其余身体分区当前暂无已确认记录，可随时在「快捷记录」补充检查或体征。
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {otherFocusRegions.map((region) => {
+              const Icon = getRegionIcon(region.region_code);
+              return (
+                <button
+                  key={region.region_code}
+                  type="button"
+                  onClick={() => setSelectedRegion(region.region_code)}
+                  className="flex w-full items-center justify-between gap-2.5 rounded-2xl border border-border/90 bg-surface-subtle/45 px-3 py-2.5 text-left transition-all hover:border-accent-lavender-border hover:bg-surface-subtle"
+                >
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground">
+                      <Icon className="h-3.5 w-3.5 stroke-[1.6]" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-semibold text-foreground">
+                          {region.region_label}
+                        </span>
+                        <CompactRegionStatusBadge status={region.status} />
+                      </div>
+                      <p className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground">
+                        {region.latest_evidence || region.next_step || '点击查看详情'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-muted-foreground stroke-[1.6]"
+                    aria-hidden="true"
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+
+  const activeMedsCard = (
+    <AmbientCard tone="lavender" className="p-4.5 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold tracking-[-0.015em] text-foreground">
+            在用药物与一键打卡
+          </h2>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+            未打卡保持「未知」，绝不误标漏服；停药保留全部历史。
+          </p>
+        </div>
+        {canManage && (
+          <Button variant="primary" size="sm" onClick={openAddMedModal}>
+            <Plus className="h-3.5 w-3.5 stroke-[1.75]" />
+            <span>药品库新增</span>
+          </Button>
+        )}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between">
+        <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+          当前显示 {displayedMeds.length} 项计划
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowHistoricalMeds((v) => !v)}
+          className="rounded-full border border-white/80 bg-card/85 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground dark:border-border dark:bg-card/80"
+        >
+          {showHistoricalMeds ? '仅看在用' : '含已停药历史'}
+        </button>
+      </div>
+
+      <div className="mt-3 space-y-2.5">
+        {displayedMeds.length === 0 ? (
+          <InnerCard className="p-4 text-center">
+            <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-nodata-border bg-nodata-bg text-nodata-fg">
+              <Pill className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+            </div>
+            <p className="mt-2 text-xs font-semibold text-foreground">
+              暂无用药计划
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+              从内置药品库快速登记在用药物后，可一键打卡并联动趋势服药轨。
+            </p>
+            {canManage && (
+              <div className="mt-3">
+                <Button variant="primary" size="sm" onClick={openAddMedModal}>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>药品库新增</span>
+                </Button>
+              </div>
+            )}
+          </InnerCard>
+        ) : (
+          displayedMeds.map((plan) => {
+            const isActive = plan.status === 'active';
+            return (
+              <InnerCard
+                key={plan.id}
+                className={cn(
+                  'p-3.5 transition-opacity',
+                  !isActive && 'opacity-75',
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-foreground sm:text-[13px]">
+                        {plan.medication_name}
+                      </span>
+                      <span className="rounded-full bg-surface-subtle px-2 py-0.5 font-mono text-[10px] font-medium text-foreground tabular-nums">
+                        {plan.dose_amount} {plan.dose_unit}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusPill
+                        tone={isActive ? 'lavender' : 'no_data'}
+                        icon={isActive ? Pill : PauseCircle}
+                        label={medicationPlanStatusLabel(plan.status)}
+                      />
+                      <span className="text-[10px] text-muted-foreground tabular-nums">
+                        起 {formatShortDate(plan.start_date)}
+                        {plan.stopped_at
+                          ? ` · 停 ${formatShortDate(plan.stopped_at)}`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isActive && canManage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStopTarget(plan);
+                        setStopReason('');
+                      }}
+                      className="shrink-0 rounded-full px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-destructive-surface hover:text-destructive"
+                    >
+                      停药
+                    </button>
+                  )}
+                </div>
+
+                {plan.instructions && (
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                    {plan.instructions}
+                  </p>
+                )}
+                {plan.stop_reason && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    停药说明：{plan.stop_reason}
+                  </p>
+                )}
+
+                {isActive && canCheckIn && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border/80 pt-2.5">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={doseMutation.isPending}
+                      onClick={() =>
+                        doseMutation.mutate({
+                          personId: plan.person_id || person.id,
+                          plan,
+                          status: 'taken',
+                        })
+                      }
+                      className="min-h-[32px] flex-1"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 stroke-[1.75]" />
+                      <span>已用</span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={doseMutation.isPending}
+                      onClick={() =>
+                        doseMutation.mutate({
+                          personId: plan.person_id || person.id,
+                          plan,
+                          status: 'backfilled',
+                        })
+                      }
+                      className="min-h-[32px]"
+                    >
+                      <Clock className="h-3.5 w-3.5 stroke-[1.6]" />
+                      <span>补记</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={doseMutation.isPending}
+                      onClick={() =>
+                        doseMutation.mutate({
+                          personId: plan.person_id || person.id,
+                          plan,
+                          status: 'skipped',
+                        })
+                      }
+                      className="min-h-[32px]"
+                    >
+                      <Slash className="h-3.5 w-3.5 text-warning stroke-[1.6]" />
+                      <span>跳过</span>
+                    </Button>
+                  </div>
+                )}
+              </InnerCard>
+            );
+          })
+        )}
+      </div>
+    </AmbientCard>
+  );
+
+  const yearlyTimelineDock = (
+    <section aria-label="按年历程时间轴" className="space-y-3">
+      <div className="surface-card flex flex-col gap-2.5 rounded-[24px] border border-border bg-card/95 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+        {/* Left & Center: 全部历程 + Dynamic Year Pills */}
+        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5">
+          <button
+            type="button"
+            onClick={() => setSelectedYear(null)}
+            aria-pressed={selectedYear === null}
+            className={cn(
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition-all',
+              selectedYear === null
+                ? 'bg-primary text-primary-foreground shadow-[0_6px_16px_-8px_rgba(35,30,48,0.48)]'
+                : 'border border-border bg-surface-subtle/80 text-foreground hover:bg-surface-subtle',
+            )}
+          >
+            <History className="h-3.5 w-3.5 shrink-0 stroke-[1.7]" aria-hidden="true" />
+            <span>全部历程</span>
+            {timelineItems.length > 0 && (
+              <span
+                className={cn(
+                  'rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums',
+                  selectedYear === null
+                    ? 'bg-white/18 text-primary-foreground dark:bg-black/15'
+                    : 'bg-card text-muted-foreground',
+                )}
+              >
+                {timelineItems.length}
+              </span>
+            )}
+          </button>
+
+          {timelineQuery.isPending ? (
+            <div className="h-8 w-36 animate-pulse rounded-full bg-surface-subtle" />
+          ) : yearGroups.length === 0 ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-nodata-border bg-nodata-bg px-3 py-1.5 text-xs text-nodata-fg">
+              <MinusCircle className="h-3.5 w-3.5 stroke-[1.6]" aria-hidden="true" />
+              <span>暂无历程记录</span>
+            </span>
+          ) : (
+            yearGroups.map((group) => {
+              const active = selectedYear === group.year;
+              return (
+                <button
+                  key={group.year}
+                  type="button"
+                  onClick={() =>
+                    setSelectedYear((prev) =>
+                      prev === group.year ? null : group.year,
+                    )
+                  }
+                  aria-pressed={active}
+                  className={cn(
+                    'inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-xs transition-all tabular-nums',
+                    active
+                      ? 'border-accent-lavender-border bg-accent-lavender-soft font-semibold text-accent-lavender-fg shadow-2xs'
+                      : 'border-border/80 bg-surface-subtle/55 font-medium text-foreground hover:border-accent-lavender-border hover:bg-surface-subtle',
+                  )}
+                >
+                  <Calendar
+                    className="h-3.5 w-3.5 shrink-0 stroke-[1.6]"
+                    aria-hidden="true"
+                  />
+                  <span>{group.year}</span>
+                  <span className="text-[11px] font-normal text-muted-foreground">
+                    · {group.count} 条记录
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {/* Rightmost Upcoming Follow-Up Pill */}
+        <button
+          type="button"
+          onClick={() => onNavigate('followups')}
+          className={cn(
+            'inline-flex max-w-full shrink-0 items-center justify-between gap-2 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors tabular-nums sm:max-w-[300px]',
+            nextFollowUp
+              ? nextFollowUp.status === 'overdue'
+                ? 'border-destructive-border bg-destructive-surface/80 text-destructive hover:bg-destructive-surface'
+                : 'border-warning-border bg-warning-surface/80 text-warning hover:bg-warning-surface'
+              : 'border-nodata-border bg-nodata-bg text-nodata-fg hover:text-foreground',
+          )}
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <CalendarClock
+              className="h-3.5 w-3.5 shrink-0 stroke-[1.7]"
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              {nextFollowUp
+                ? `近期复查 ${formatShortDate(nextFollowUp.due_date)} · ${nextFollowUp.title}`
+                : '暂无待办复查'}
+            </span>
+          </span>
+          <ArrowRight
+            className="h-3.5 w-3.5 shrink-0 stroke-[1.75]"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      {/* Inline Expandable Year-Events Strip */}
+      {activeYearGroup && (
+        <Card className="p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold tracking-[-0.015em] text-foreground tabular-nums">
+                {activeYearGroup.year} 年健康历程摘要
+              </h3>
+              <span className="rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+                共 {activeYearGroup.count} 条
+                {activeYearGroup.attachmentCount > 0
+                  ? ` · ${activeYearGroup.attachmentCount} 份原件`
+                  : ''}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onNavigate('timeline')}
+              >
+                <span>进入完整时间线</span>
+                <ArrowRight className="h-3.5 w-3.5 stroke-[1.75]" />
+              </Button>
+              <button
+                type="button"
+                onClick={() => setSelectedYear(null)}
+                aria-label="收起年份摘要"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground"
+              >
+                <X className="h-4 w-4 stroke-[1.6]" />
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+            {activeYearGroup.items.slice(0, 6).map((item) => {
+              const target = buildSourceTarget(person.id, item);
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-col justify-between gap-2.5 rounded-2xl border border-border bg-surface-subtle/45 p-3.5"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          {timelineTypeLabel(item.item_type)}
+                        </span>
+                        {item.body_region && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedRegion(item.body_region!)}
+                            className="rounded-full border border-accent-lavender-border bg-accent-lavender-soft px-2 py-0.5 text-[10px] font-medium text-accent-lavender-fg transition-opacity hover:opacity-85"
+                          >
+                            {bodyRegionLabel(item.body_region)}
+                          </button>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-muted-foreground tabular-nums">
+                        {formatDate(item.occurred_at)}
+                      </span>
+                    </div>
+
+                    <p className="line-clamp-1 text-xs font-semibold text-foreground">
+                      {item.title}
+                    </p>
+                    {item.summary && (
+                      <p className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                        {item.summary}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-border/75 pt-2 text-[11px]">
+                    <span className="truncate text-muted-foreground">
+                      {item.attribution_role
+                        ? attributionRoleLabel(item.attribution_role)
+                        : confirmationStatusLabel(item.confirmation_status)}
+                    </span>
+                    {target ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSource(target)}
+                        className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-lavender-fg hover:underline"
+                      >
+                        <Eye className="h-3 w-3 stroke-[1.75]" aria-hidden="true" />
+                        <span>查看原件</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('timeline')}
+                        className="inline-flex shrink-0 items-center gap-0.5 font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        <span>详情</span>
+                        <ArrowRight className="h-3 w-3 stroke-[1.6]" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+    </section>
+  );
+
+  const trendMedChartSection = (
+    <section
+      id="overview-trend-chart"
+      aria-label="指标趋势与用药影响叠加曲线"
+      className="scroll-mt-24"
+    >
+      <TrendMedChart
+        key={person.id}
+        seriesList={overview.metric_series}
+        medicationMarkers={overview.medication_markers}
+      />
+    </section>
+  );
 
   return (
     <div className="space-y-5">
@@ -541,676 +1638,131 @@ export function OverviewPage({
         <InlineAlert tone={feedback.tone} message={feedback.text} />
       )}
 
-      {/* Top 3 Warm Pastel Ambient Hero Cards (Halden Signature Composition) */}
-      <section
-        aria-label="核心健康概览"
-        className="grid grid-cols-1 gap-4 xl:grid-cols-3"
-      >
-        {/* Hero Card 1: Latest Metric Trend (Lavender Wash + Vertical Pill-Bar Sparkline) */}
-        <AmbientCard
-          tone="lavender"
-          className="flex flex-col justify-between gap-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">
-              {primaryHero?.series.metric_name ?? '最新体征走势'}
-            </h2>
-            {primaryHero ? (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-card/90 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground shadow-2xs dark:border-border dark:bg-card/85">
-                <span>{bodyRegionLabel(primaryHero.series.body_region)}</span>
-                <span>·</span>
-                <span className="font-mono">{primaryHero.series.unit_raw}</span>
-              </span>
-            ) : (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-nodata-border bg-nodata-bg px-2.5 py-0.5 text-[11px] font-medium text-nodata-fg">
-                <MinusCircle className="h-3 w-3 stroke-[1.6]" />
-                <span>暂无读数</span>
-              </span>
-            )}
-          </div>
+      {isDesktop ? (
+        /* DESKTOP (>= 768px): 3-Column Spatial Body Atlas Stage + Bottom Yearly Dock + Full-Width TrendMedChart */
+        <>
+          <section
+            aria-label="桌面三栏身体图谱工作台"
+            className="grid grid-cols-1 items-start gap-5 md:grid-cols-12"
+          >
+            {/* Left Column (lg:col-span-3): Member Profile, Core Vitals & Accessible 6-Region List */}
+            <Card className="flex flex-col gap-5 rounded-[24px] p-5 md:col-span-5 lg:col-span-3">
+              {memberProfileHeader}
+              <div className="border-t border-border/80 pt-4">
+                {coreMetricsQuickView}
+              </div>
+              <div className="border-t border-border/80 pt-4">
+                {regionDirectoryList}
+              </div>
+            </Card>
 
-          <div className="flex items-end justify-between gap-4">
-            <div className="min-w-0 flex-1">
-              {primaryHero?.latest ? (
-                <HeroStat
-                  value={primaryHero.latest.point.value_raw}
-                  unit={primaryHero.series.unit_raw}
-                  delta={primaryHero.deltaText}
-                  deltaContext={primaryHero.deltaContext}
-                  deltaTone={primaryHero.deltaTone}
-                  deltaIcon={primaryHero.deltaIcon}
-                  size="lg"
-                />
-              ) : (
-                <HeroStat
-                  value="—"
-                  delta="暂无体征数据"
-                  deltaTone="neutral"
-                  deltaIcon={MinusCircle}
-                  size="lg"
-                />
-              )}
-            </div>
-
-            {/* Halden-inspired Vertical Pill-Bar Sparkline */}
-            <div
-              className="flex shrink-0 items-end gap-1.5"
-              aria-label="近期数值趋势条"
-            >
-              {primaryHero && primaryHero.bars.length > 0
-                ? primaryHero.bars.map((bar) => (
-                    <div
-                      key={bar.id}
-                      title={bar.label}
-                      className="flex h-[76px] w-2.5 items-end rounded-full bg-white/65 p-[2px] dark:bg-card/55 sm:w-3"
-                    >
-                      <div
-                        className={cn(
-                          'w-full rounded-full transition-all duration-300',
-                          bar.abnormal
-                            ? 'bg-gradient-to-t from-[#c94a5a] to-[#eb96a2]'
-                            : 'bg-gradient-to-t from-[#7d73cf] to-[#bab2f3]',
-                        )}
-                        style={{ height: `${bar.pct}%` }}
-                      />
-                    </div>
-                  ))
-                : [38, 52, 46, 62, 50, 42].map((h, idx) => (
-                    <div
-                      key={idx}
-                      className="flex h-[76px] w-2.5 items-end rounded-full bg-white/45 p-[2px] dark:bg-card/35 sm:w-3"
-                    >
-                      <div
-                        className="w-full rounded-full bg-nodata-border/70"
-                        style={{ height: `${h}%` }}
-                      />
-                    </div>
-                  ))}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
-            <span className="truncate">
-              {primaryHero?.latest
-                ? `${primaryHero.series.source_device_label || primaryHero.series.source_device} · ${formatShortDate(primaryHero.latest.point.sampled_at)}`
-                : '录入血糖、尿酸或血压后自动绘制'}
-            </span>
-            <button
-              type="button"
-              onClick={() => onNavigate('capture')}
-              className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground/80 transition-colors hover:text-foreground"
-            >
-              <span>记数值</span>
-              <ArrowRight className="h-3 w-3 stroke-[1.75]" />
-            </button>
-          </div>
-        </AmbientCard>
-
-        {/* Hero Card 2: Health Focus & Follow-up Gauge (Peach Wash + Pastel Semi-Circular SVG Arc) */}
-        <AmbientCard
-          tone="peach"
-          className="flex flex-col justify-between gap-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-              健康关注
-            </h2>
-            <span className="rounded-full border border-white/80 bg-card/85 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums dark:border-border dark:bg-card/80">
-              {trackedRegions}/{totalRegions} 分区
-            </span>
-          </div>
-
-          <div className="relative mx-auto flex w-full max-w-[208px] flex-col items-center pt-1">
-            <svg
-              viewBox="0 0 180 100"
-              className="h-auto w-full overflow-visible"
-              role="img"
-              aria-label={`身体关注分区进度：已记录 ${trackedRegions} 个分区，共 ${totalRegions} 个分区`}
-            >
-              <defs>
-                <linearGradient id={gaugeGradId} x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#9A90E0" />
-                  <stop offset="52%" stopColor="#F2C679" />
-                  <stop offset="100%" stopColor="#EE8A5B" />
-                </linearGradient>
-              </defs>
-              {/* Soft translucent track */}
-              <path
-                d="M 24 88 A 66 66 0 0 1 156 88"
-                fill="none"
-                stroke="currentColor"
-                className="text-white/70 dark:text-white/12"
-                strokeWidth="12"
-                strokeLinecap="round"
+            {/* Center Column (lg:col-span-5): Interactive 2D Body Atlas Stage */}
+            <div className="surface-card rounded-[26px] md:col-span-7 lg:col-span-5">
+              <BodyAtlasSvg
+                key={person.id}
+                regions={overview.body_regions}
+                selectedRegionCode={effectiveSelectedRegion}
+                onSelectRegion={setSelectedRegion}
+                showLeaderLine
               />
-              {/* Pastel gradient progress arc */}
-              {gaugeRatio > 0 && (
-                <path
-                  d="M 24 88 A 66 66 0 0 1 156 88"
-                  fill="none"
-                  stroke={`url(#${gaugeGradId})`}
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  strokeDasharray={arcLen}
-                  strokeDashoffset={gaugeDashOffset}
-                />
-              )}
-            </svg>
-
-            <div className="-mt-11 flex flex-col items-center text-center">
-              <span className="text-[40px] leading-none font-light tracking-[-0.04em] text-foreground tabular-nums">
-                {dueOrOverdue > 0 ? dueOrOverdue : trackedRegions}
-              </span>
-              <span className="mt-1 text-[11px] font-medium text-muted-foreground">
-                {dueOrOverdue > 0
-                  ? `项到期/逾期复查`
-                  : trackedRegions > 0
-                    ? '个已建档分区'
-                    : '暂未建立分区记录'}
-              </span>
             </div>
-          </div>
 
-          <div className="mt-2 flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => onNavigate('followups')}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/85 bg-card/95 px-3.5 py-1.5 text-xs font-medium text-foreground shadow-[0_4px_14px_-6px_rgba(28,25,42,0.14)] transition-transform hover:scale-[1.01] dark:border-border dark:bg-card"
+            {/* Right Column (lg:col-span-4): Focused Region Detail + Other Parallel Topics + Active Meds */}
+            <div className="space-y-4 md:col-span-12 lg:col-span-4">
+              {selectedRegionDetailCard}
+              {otherTopicsAndPendingCard}
+              {activeMedsCard}
+            </div>
+          </section>
+
+          {/* Bottom Yearly Timeline Dock */}
+          {yearlyTimelineDock}
+
+          {/* Full-Width Embedded Medication-Impact Curve */}
+          {trendMedChartSection}
+        </>
+      ) : (
+        /* MOBILE H5 (< 768px): Zero-Overflow Stacked Mobile Flow */
+        <div className="space-y-4">
+          {/* 1. Compact Member Context + Quick Metric Strip */}
+          <Card className="space-y-3.5 rounded-[22px] p-4">
+            {memberProfileHeader}
+            <div className="border-t border-border/80 pt-3">
+              {coreMetricsQuickView}
+            </div>
+          </Card>
+
+          {/* 2. Interactive Compact Body Atlas + Accessible Region Selector Chips */}
+          <div className="space-y-2.5">
+            <div className="surface-card rounded-[26px]">
+              <BodyAtlasSvg
+                key={person.id}
+                regions={overview.body_regions}
+                selectedRegionCode={effectiveSelectedRegion}
+                onSelectRegion={setSelectedRegion}
+                compact
+                showLeaderLine={false}
+              />
+            </div>
+            {/* Accessible touch chips so mobile never relies solely on tapping SVG hotspots */}
+            <div
+              role="group"
+              aria-label="身体分区快捷切换"
+              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5"
             >
-              {nextFollowUp ? (
-                <>
-                  <CalendarClock
-                    className={cn(
-                      'h-3.5 w-3.5 shrink-0 stroke-[1.6]',
-                      nextFollowUp.status === 'overdue'
-                        ? 'text-destructive'
-                        : 'text-accent-coral',
-                    )}
-                  />
-                  <span className="truncate tabular-nums">
-                    近期复查 {formatShortDate(nextFollowUp.due_date)}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <MinusCircle className="h-3.5 w-3.5 shrink-0 text-nodata-fg stroke-[1.6]" />
-                  <span className="text-nodata-fg">暂无待办复查</span>
-                </>
-              )}
-              <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground stroke-[1.75]" />
-            </button>
-          </div>
-        </AmbientCard>
-
-        {/* Hero Card 3: Instant Action / Todo (Blush Wash + Floating Pure-White InnerCard) */}
-        <AmbientCard
-          tone="blush"
-          className="flex flex-col justify-between gap-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-              快捷待办
-            </h2>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-card/90 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums dark:border-border dark:bg-card/85">
-              {overview.counts.pending_imports > 0
-                ? `待处理 ${overview.counts.pending_imports}`
-                : topActiveMed
-                  ? '今日打卡'
-                  : '今日'}
-            </span>
-          </div>
-
-          <InnerCard className="flex flex-1 flex-col justify-between gap-3.5 p-4">
-            {overview.counts.pending_imports > 0 ? (
-              <>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-warning-surface text-warning">
-                      <ClipboardList className="h-3.5 w-3.5 stroke-[1.75]" />
-                    </span>
-                    <p className="text-sm font-semibold text-foreground tabular-nums">
-                      {overview.counts.pending_imports} 项待核对导入
-                    </p>
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    原件解析草稿或姓名核对队列等待人工确认，确认后自动归入时间线与原件溯源链。
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => onNavigate('capture')}
-                  >
-                    <span>立即核对</span>
-                    <ArrowRight className="h-3.5 w-3.5 stroke-[1.75]" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onNavigate('timeline')}
-                  >
-                    查看记录
-                  </Button>
-                </div>
-              </>
-            ) : topActiveMed ? (
-              <>
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-coral-soft text-accent-coral-fg">
-                        <Pill className="h-3.5 w-3.5 stroke-[1.75]" />
-                      </span>
-                      <p className="truncate text-sm font-semibold text-foreground">
-                        {topActiveMed.medication_name}
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
-                      {topActiveMed.dose_amount} {topActiveMed.dose_unit}
-                    </span>
-                  </div>
-                  <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                    {topActiveMed.instructions ||
-                      '未打卡保持「未知」，不误标漏服；跳过绝不自动建议补服剂量。'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {canCheckIn ? (
-                    <>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={doseMutation.isPending}
-                        onClick={() =>
-                          doseMutation.mutate({
-                            personId: topActiveMed.person_id || person.id,
-                            plan: topActiveMed,
-                            status: 'taken',
-                          })
-                        }
-                      >
-                        <Check className="h-3.5 w-3.5 stroke-[2]" />
-                        <span>记录已用</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={doseMutation.isPending}
-                        onClick={() =>
-                          doseMutation.mutate({
-                            personId: topActiveMed.person_id || person.id,
-                            plan: topActiveMed,
-                            status: 'skipped',
-                          })
-                        }
-                      >
-                        <span>跳过</span>
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onNavigate('timeline')}
-                    >
-                      查看用药记录
-                    </Button>
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-lavender-soft text-accent-lavender-fg">
-                      <Activity className="h-3.5 w-3.5 stroke-[1.75]" />
-                    </span>
-                    <p className="text-sm font-semibold text-foreground">
-                      随时记录健康进展
-                    </p>
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    拍下化验单、滑条速记血糖血压，或从内置家用药品库登记日常用药。
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => onNavigate('capture')}
-                  >
-                    <span>去记一笔</span>
-                    <ArrowRight className="h-3.5 w-3.5 stroke-[1.75]" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onNavigate('timeline')}
-                  >
-                    查看记录
-                  </Button>
-                </div>
-              </>
-            )}
-          </InnerCard>
-        </AmbientCard>
-      </section>
-
-      {/* Main 2-Column Workspace (8 cols left / 4 cols right on xl) */}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
-        {/* Left Column (8 cols): TrendMedChart + Body Basics */}
-        <div className="space-y-5 xl:col-span-8">
-          <TrendMedChart
-            key={person.id}
-            seriesList={overview.metric_series}
-            medicationMarkers={overview.medication_markers}
-          />
-
-          {/* Body Basics Grid */}
-          <Card className="p-5 sm:p-6">
-            <SectionHeader
-              title="身体部位基础状态"
-              subtitle="全身性代谢指标独立归属「代谢专区」，不误归单一脏器；缺少资料固定展示中性暖灰「暂无资料」，绝不亮绿灯。"
-            />
-
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {overview.body_regions.map((region) => {
-                const isMetabolic = region.region_code === 'metabolic';
+                const active =
+                  region.region_code === activeRegionCard.region_code;
                 return (
-                  <div
+                  <button
                     key={region.region_code}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedRegion(region.region_code)}
                     className={cn(
-                      'flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors',
-                      region.status === 'report_abnormal'
-                        ? 'border-destructive-border/80 bg-destructive-surface/20'
-                        : region.status === 'follow_up_needed'
-                          ? 'border-warning-border/85 bg-warning-surface/20'
-                          : region.status === 'has_records'
-                            ? 'border-accent-lavender-border/60 bg-card'
-                            : 'border-border bg-surface-subtle/40',
+                      'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all',
+                      active
+                        ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
+                        : 'border-border bg-card text-foreground',
                     )}
                   >
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <h3 className="shrink-0 whitespace-nowrap text-sm font-semibold text-foreground">
-                            {region.region_label}
-                          </h3>
-                          {isMetabolic && (
-                            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                              <Layers className="h-2.5 w-2.5 shrink-0 stroke-[1.75]" />
-                              <span>全身专区</span>
-                            </span>
-                          )}
-                        </div>
-                        <BodyRegionStatusPill status={region.status} />
-                      </div>
-
-                      <p className="text-xs leading-relaxed text-foreground">
-                        {region.latest_evidence || '暂无已确认记录或检验依据'}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 border-t border-border/80 pt-2.5 text-[11px] text-muted-foreground tabular-nums">
-                      <span className="truncate">
-                        {region.next_step || '按需补充资料或复诊记录'}
-                      </span>
-                      <span className="shrink-0">
-                        {region.record_count} 条
-                        {region.latest_occurred_at
-                          ? ` · ${formatShortDate(region.latest_occurred_at)}`
-                          : ''}
-                      </span>
-                    </div>
-                  </div>
+                    <span>{region.region_label}</span>
+                    {region.status === 'report_abnormal' && (
+                      <AlertCircle
+                        className={cn(
+                          'h-3 w-3 stroke-[1.8]',
+                          active ? 'text-accent-coral' : 'text-destructive',
+                        )}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {region.status === 'follow_up_needed' && (
+                      <Clock
+                        className={cn(
+                          'h-3 w-3 stroke-[1.8]',
+                          active ? 'text-[#f5c678]' : 'text-warning',
+                        )}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
                 );
               })}
             </div>
-          </Card>
+          </div>
+
+          {/* 3. Selected Region Detail + Pending Alert / Other Parallel Topics */}
+          {selectedRegionDetailCard}
+          {otherTopicsAndPendingCard}
+
+          {/* 4. Unit-Separated Medication-Impact Curve */}
+          {trendMedChartSection}
+
+          {/* 5. Active Medications 1-Tap Check-In + Yearly Timeline Dock */}
+          {activeMedsCard}
+          {yearlyTimelineDock}
         </div>
-
-        {/* Right Column (4 cols): Ambient Medications Feed + Upcoming Follow-Ups */}
-        <div className="space-y-5 xl:col-span-4">
-          <AmbientCard tone="lavender" className="p-5">
-            <div className="flex flex-wrap items-start justify-between gap-2.5">
-              <div className="min-w-0">
-                <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-foreground">
-                  在用药物与一键打卡
-                </h2>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-                  未打卡保持「未知」，绝不误标漏服；停药保留全部历史。
-                </p>
-              </div>
-              {canManage && (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={openAddMedModal}
-                >
-                  <Plus className="h-3.5 w-3.5 stroke-[1.75]" />
-                  <span>药品库新增</span>
-                </Button>
-              )}
-            </div>
-
-            <div className="mt-3 flex items-center justify-between">
-              <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-                当前显示 {displayedMeds.length} 项计划
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowHistoricalMeds((v) => !v)}
-                className="rounded-full border border-white/80 bg-card/85 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground dark:border-border dark:bg-card/80"
-              >
-                {showHistoricalMeds ? '仅看在用' : '含已停药历史'}
-              </button>
-            </div>
-
-            <div className="mt-3.5 space-y-3">
-              {displayedMeds.length === 0 ? (
-                <InnerCard className="p-5 text-center">
-                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-nodata-border bg-nodata-bg text-nodata-fg">
-                    <Pill className="h-4.5 w-4.5 stroke-[1.5]" />
-                  </div>
-                  <p className="mt-2.5 text-xs font-semibold text-foreground">
-                    暂无用药计划
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                    从内置药品库快速登记在用药物后，可一键打卡并联动趋势服药轨。
-                  </p>
-                  {canManage && (
-                    <div className="mt-3">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={openAddMedModal}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>药品库新增</span>
-                      </Button>
-                    </div>
-                  )}
-                </InnerCard>
-              ) : (
-                displayedMeds.map((plan) => {
-                  const isActive = plan.status === 'active';
-                  return (
-                    <InnerCard
-                      key={plan.id}
-                      className={cn(
-                        'p-3.5 transition-opacity',
-                        !isActive && 'opacity-75',
-                      )}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-semibold text-foreground">
-                              {plan.medication_name}
-                            </span>
-                            <span className="rounded-full bg-surface-subtle px-2 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
-                              {plan.dose_amount} {plan.dose_unit}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <StatusPill
-                              tone={isActive ? 'lavender' : 'no_data'}
-                              icon={isActive ? Pill : PauseCircle}
-                              label={medicationPlanStatusLabel(plan.status)}
-                            />
-                            <span className="text-[11px] text-muted-foreground tabular-nums">
-                              起 {formatShortDate(plan.start_date)}
-                              {plan.stopped_at
-                                ? ` · 停 ${formatShortDate(plan.stopped_at)}`
-                                : ''}
-                            </span>
-                          </div>
-                        </div>
-
-                        {isActive && canManage && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStopTarget(plan);
-                              setStopReason('');
-                            }}
-                            className="shrink-0 rounded-full px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-destructive-surface hover:text-destructive"
-                          >
-                            停药
-                          </button>
-                        )}
-                      </div>
-
-                      {plan.instructions && (
-                        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                          {plan.instructions}
-                        </p>
-                      )}
-                      {plan.stop_reason && (
-                        <p className="mt-1 text-[11px] text-muted-foreground">
-                          停药说明：{plan.stop_reason}
-                        </p>
-                      )}
-
-                      {isActive && canCheckIn && (
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/80 pt-3">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={doseMutation.isPending}
-                            onClick={() =>
-                              doseMutation.mutate({
-                                personId: plan.person_id || person.id,
-                                plan,
-                                status: 'taken',
-                              })
-                            }
-                            className="min-h-[34px] flex-1"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5 stroke-[1.75]" />
-                            <span>已用</span>
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={doseMutation.isPending}
-                            onClick={() =>
-                              doseMutation.mutate({
-                                personId: plan.person_id || person.id,
-                                plan,
-                                status: 'backfilled',
-                              })
-                            }
-                            className="min-h-[34px]"
-                          >
-                            <Clock className="h-3.5 w-3.5 stroke-[1.6]" />
-                            <span>补记</span>
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={doseMutation.isPending}
-                            onClick={() =>
-                              doseMutation.mutate({
-                                personId: plan.person_id || person.id,
-                                plan,
-                                status: 'skipped',
-                              })
-                            }
-                            className="min-h-[34px]"
-                          >
-                            <Slash className="h-3.5 w-3.5 text-warning stroke-[1.6]" />
-                            <span>跳过</span>
-                          </Button>
-                        </div>
-                      )}
-                    </InnerCard>
-                  );
-                })
-              )}
-            </div>
-          </AmbientCard>
-
-          {/* Upcoming Follow-Ups Compact Card */}
-          <Card className="p-5">
-            <SectionHeader
-              title="近期复查安排"
-              subtitle="区分医生明确意见、本人设置与推测待确认。"
-              action={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onNavigate('followups')}
-                >
-                  <span>全部</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
-              }
-            />
-
-            <div className="mt-4 space-y-2.5">
-              {overview.upcoming_follow_ups.length === 0 ? (
-                <EmptyState
-                  icon={CalendarClock}
-                  title="暂无待办复查"
-                  description="目前没有即将到期或逾期的复查事项。"
-                  className="py-7"
-                />
-              ) : (
-                overview.upcoming_follow_ups.map((fu) => (
-                  <div
-                    key={fu.id}
-                    className="rounded-2xl border border-border bg-surface-subtle/50 p-3.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-semibold text-foreground sm:text-[13px]">
-                        {fu.title}
-                      </p>
-                      <StatusPill
-                        tone={
-                          fu.status === 'overdue'
-                            ? 'abnormal'
-                            : fu.status === 'due'
-                              ? 'warning'
-                              : 'neutral'
-                        }
-                        icon={fu.status === 'overdue' ? AlertCircle : Clock}
-                        label={followUpStatusLabel(fu.status)}
-                      />
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
-                      <span>计划日期：{formatDate(fu.due_date)}</span>
-                      <span>·</span>
-                      <span>{followUpDateSourceLabel(fu.date_source)}</span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </Card>
-        </div>
-      </div>
+      )}
 
       {/* Add Medication Plan Modal — Powered by MedicationPicker + 1-Tap Chips */}
       <Modal
@@ -1289,7 +1841,10 @@ export function OverviewPage({
                   value={medDose}
                   onChange={(e) => setMedDose(e.target.value)}
                   placeholder="剂量，如 500"
-                  className={cn(INPUT_CLASS, 'py-2 text-xs tabular-nums sm:text-sm')}
+                  className={cn(
+                    INPUT_CLASS,
+                    'py-2 text-xs tabular-nums sm:text-sm',
+                  )}
                 />
                 <input
                   id="med-unit"
@@ -1358,7 +1913,10 @@ export function OverviewPage({
                         required
                         value={medStart}
                         onChange={(e) => setMedStart(e.target.value)}
-                        className={cn(INPUT_CLASS, 'py-2 text-xs tabular-nums sm:text-sm')}
+                        className={cn(
+                          INPUT_CLASS,
+                          'py-2 text-xs tabular-nums sm:text-sm',
+                        )}
                       />
                     </div>
                     <div>
