@@ -1,22 +1,23 @@
 openapi: 3.1.0
 info:
   title: OwnCore.Health API
-  version: 0.1.0-m0
+  version: 0.2.0-m1
   summary: 个人与家庭健康档案权威后端（healthd）HTTP 接口契约
   description: |
-    OwnCore.Health 单一权威 Go + SQLite 服务（`healthd`）的版本化 HTTP API 基线契约。
+    OwnCore.Health 单一权威 Go + SQLite 服务（`healthd`）的版本化 HTTP API 契约（M1 首个纵向切片 + ADR-09/10/11 前移能力）。
 
     ### 核心架构与安全不变量
     - **Account != Person**：操作者账户与健康档案主体严格分离；所有 `/v1/persons/{personId}/*` 与 `/v1/imports/{importId}` 端点必须在服务端校验有效且未过期、未撤销的 `Grant`。
     - **最小权限与运维隔离**：支持 `owner`、`guardian`、`caregiver`、`viewer`、`agent`；账号级 `is_system_admin` 仅负责系统运维与账号生命周期，对成年人健康档案**零隐式访问权限**。
     - **按人去重隔离**：附件哈希查重严格限定在 `(person_id, sha256)` 维度，跨档案不可探测他人文件是否存在。
     - **三日期严格区分**：`occurred_at`（事件发生日）、`sampled_at` + `sampled_tz`（检测/采样日及时区）、`recorded_at`（资料整理/入库日）。
-    - **无模型全流程可用**：`compute_enabled=false` 时全部本地采集、核对、查询、复查、用药记录与导出端点均完整可用。
+    - **单位与设备分轨（ADR-11）**：`GET /v1/persons/{personId}/overview` 严格按 `series_key = metric_code|unit_raw|source_device` 分轨返回指标曲线，叠加用药计划与服药打卡事件标记，绝不混画 `mmol/L` 与 `mg/dL`，绝不自动建议调整剂量。
+    - **无模型全流程可用**：`compute_enabled=false` 时全部本地采集、核对、查询、复查、体征、用药记录与导出端点均完整可用。
+    - **自托管移动端入口（ADR-09）**：移动端薄入口统一为受控 HTTPS / 私有隧道访问的自托管 Android 移动 H5/PWA（`mobile_h5_pwa`）+ M3 Android 原生 App，拒绝引入第三方宿主审核与托管通道。
     - **阶段状态标记**：每个操作均显式标注 `x-implementation-status`：
-      - `m0-scaffold`：M0 骨架已可调用
-      - `m1-planned`：M1 首个纵向切片计划实现（M0 返回 `501 not_implemented_in_m0`）
-      - `m2-planned`：M2 病历与慢病闭环计划实现（M0 返回 `501 not_implemented_in_m0`）
-      - `external-unready`：外部依赖（OwnCore 身份/算力等）尚未就绪的预留契约
+      - `m1-implemented`：M1 首个纵向切片（含前移总览/体征/用药能力）已在本地 Go 服务端实现
+      - `m2-planned`：M2 病历与慢病闭环计划实现（当前返回 `501`）
+      - `external-unready`：外部依赖（OwnCore 身份/算力、Android 原生后台推送等）尚未就绪的预留契约
 
 servers:
   - url: http://127.0.0.1:8080
@@ -24,23 +25,23 @@ servers:
 
 tags:
   - name: System
-    description: 探活与能力元数据（M0 已实现）
+    description: 探活与能力元数据（M1 已实现）
   - name: Auth
     description: 本地认证与 OwnCore 外部身份预留契约
   - name: PersonsAndGrants
     description: 健康档案管理与最小权限授权（Grant）
   - name: Encounters
-    description: 就诊/采集会话容器
+    description: 就诊/采集会话容器（支持版本化修订）
   - name: ImportsAndAttachments
     description: 文件导入流水线、人工核对发布与私有原件流式回看
   - name: Observations
     description: 体征与检验观察值（保留原值、原单位、采样时区、设备来源与去重键）
   - name: Medications
-    description: 用药计划与实际服药执行事件
+    description: 用药计划与实际服药执行事件（停药留史，未打卡=未知）
   - name: FollowUpsAndCareGoals
     description: 复查随访与日常照护生活目标
   - name: ViewsAndExport
-    description: 时间线、一页就医摘要与按人导出
+    description: 身体基础状况总览、用药影响曲线、时间线、一页就医摘要与按人 ZIP 导出
   - name: Compute
     description: 受控算力与健康 Agent 外部契约预留（external-unready）
 
@@ -53,9 +54,9 @@ paths:
       tags: [System]
       operationId: getHealthz
       summary: 服务与 SQLite 连通性探活
-      description: 校验 `healthd` 进程与本地 SQLite 数据库连接（`db.PingContext`），不返回任何 PHI。
+      description: 校验 `healthd` 进程与本地 SQLite 数据库连接（`db.PingContext`），不返回任何 PHI。正常返回 200 `{"status":"ok","db":"ok"}`，数据库未配置或异常返回 503 `{"status":"degraded","db":"unconfigured"|"error"}`。
       security: []
-      x-implementation-status: m0-scaffold
+      x-implementation-status: m1-implemented
       responses:
         "200":
           description: 服务与数据库正常
@@ -75,9 +76,9 @@ paths:
       tags: [System]
       operationId: getMeta
       summary: 获取服务版本、认证模式与各能力就绪状态
-      description: 显式区分 `m0-scaffold`、`m1-planned`、`m2-planned` 与 `external-unready` 能力，避免客户端误判未就绪外部契约。
+      description: "返回服务版本（`0.2.0-m1`）、`synthetic_seed_enabled` 及各能力状态，显式区分 `m1-implemented`、`m2-planned` 与 `external-unready`（依据 ADR-09 仅保留自托管客户端与已声明外部预留能力）。"
       security: []
-      x-implementation-status: m0-scaffold
+      x-implementation-status: m1-implemented
       responses:
         "200":
           description: 服务元数据
@@ -91,9 +92,9 @@ paths:
       tags: [Auth]
       operationId: loginLocal
       summary: 本地账户登录
-      description: M1 本地认证入口（`LocalAuthProvider`）。日志严禁记录明文密码或令牌。
+      description: M1 本地认证入口（`LocalAuthProvider`，bcrypt 验密 + `auth_sessions` 存储令牌 HMAC-SHA256 哈希）。日志严禁记录明文密码或令牌。
       security: []
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       requestBody:
         required: true
         content:
@@ -107,33 +108,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/auth/logout:
     post:
       tags: [Auth]
       operationId: logoutLocal
       summary: 退出当前会话并即时失效令牌
-      description: 退出后服务端立即阻止该令牌后续读取与新上下文装载。
-      x-implementation-status: m1-planned
+      description: 退出后服务端立即在 `auth_sessions` 写入 `revoked_at`，阻止该令牌后续一切读取与新上下文装载，并写入 `audits`。
+      x-implementation-status: m1-implemented
       responses:
         "204":
-          description: 退出成功
+          description: 退出成功（会话已即时吊销）
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/auth/me:
     get:
       tags: [Auth]
       operationId: getAuthMe
-      summary: 获取当前已认证操作者账号信息
-      description: 返回操作者 `Account` 摘要及当前生效的 `auth_mode`；注意 `is_system_admin=true` 绝不代表拥有成年人病历访问权。
-      x-implementation-status: m1-planned
+      summary: 获取当前已认证操作者账号信息与可访问档案数
+      description: 返回操作者 `Account` 摘要及当前有效 `Grant` 可访问的档案数 `accessible_person_count`；注意 `is_system_admin=true` 绝不代表拥有成年人病历访问权（无 Grant 时 `accessible_person_count` 为 0）。
+      x-implementation-status: m1-implemented
       responses:
         "200":
           description: 当前操作者信息
@@ -143,8 +142,6 @@ paths:
                 $ref: "#/components/schemas/AuthMeResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/auth/owncore/exchange:
     post:
@@ -167,7 +164,7 @@ paths:
                   description: OwnCore 颁发的外部身份凭据（契约待定）
       responses:
         "501":
-          $ref: "#/components/responses/NotImplementedM0"
+          $ref: "#/components/responses/NotImplemented"
         "503":
           description: OwnCore 外部身份服务未就绪
           content:
@@ -180,8 +177,8 @@ paths:
       tags: [PersonsAndGrants]
       operationId: listPersons
       summary: 列出当前账号拥有有效 Grant 的健康档案
-      description: 仅返回对当前操作者存在有效、未过期且未撤销 `Grant` 的 `Person` 列表；`system_admin` 无 Grant 时返回空列表。
-      x-implementation-status: m1-planned
+      description: 仅返回对当前操作者存在有效、未过期且未撤销 `Grant` 的 `PersonWithGrant` 列表；`system_admin` 无 Grant 时返回空列表 `[]`。
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -195,14 +192,12 @@ paths:
                 $ref: "#/components/schemas/PersonPage"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
     post:
       tags: [PersonsAndGrants]
       operationId: createPerson
       summary: 创建健康档案并自动绑定初始 owner/guardian Grant
-      description: 成年本人创建后自动授予 `owner`；未成年受监护人创建后自动授予 `guardian`。
-      x-implementation-status: m1-planned
+      description: 成年本人创建后自动授予 `owner`；未成年受监护人创建后自动授予 `guardian`。支持 `Idempotency-Key` 幂等防重。
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -217,13 +212,63 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Person"
+                $ref: "#/components/schemas/PersonWithGrant"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /v1/persons/{personId}:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [PersonsAndGrants]
+      operationId: getPerson
+      summary: 获取单个健康档案详情及当前调用者的 Grant 角色与作用域
+      description: 返回包含 `my_role`、`my_scopes` 与 `data_updated_at` 的 `PersonWithGrant`；无有效 Grant（含无 Grant 的 `system_admin`）返回 `403`。
+      x-implementation-status: m1-implemented
+      responses:
+        "200":
+          description: 档案与当前调用者权限摘要
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonWithGrant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/persons/{personId}/overview:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+    get:
+      tags: [ViewsAndExport]
+      operationId: getPersonOverview
+      summary: 获取身体基础状况四态总览与叠加用药标记的分轨指标曲线（ADR-11）
+      description: |
+        同时服务桌面端「总览与趋势」与 Android 移动 H5/PWA「概况」标签页：
+        - 返回四态 `body_regions`（`report_abnormal` > `follow_up_needed` > `has_records` > `no_data`；无数据绝不标绿灯；全身代谢指标独立归 `metabolic`）。
+        - 返回严格按 `series_key = metric_code|unit_raw|source_device` 分轨聚合的 `metric_series`（绝不混画 `mmol/L` 与 `mg/dL`）。
+        - 返回按时间排列的 `medication_markers`（`plan_started` / `plan_stopped` / `dose_taken` / `dose_backfilled` / `dose_skipped` / `dose_unknown`），用于在指标曲线上直观观察用药影响；仅作历史时间关联展示，绝不自动建议调整剂量。
+      x-implementation-status: m1-implemented
+      responses:
+        "200":
+          description: 档案身体基础状况、分轨指标序列与用药标记总览
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonOverviewResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /v1/persons/{personId}/grants:
     parameters:
@@ -233,7 +278,7 @@ paths:
       operationId: listGrants
       summary: 查询指定档案的授权列表
       description: 仅 `owner` 或 `guardian`（具备 `grants:manage`）可查看。
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -249,16 +294,15 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
     post:
       tags: [PersonsAndGrants]
       operationId: createGrant
       summary: 向目标账户授予最小权限 Grant
       description: |
         仅 `owner` / `guardian` 可调用；`caregiver`、`viewer`、`agent` 与无权 `system_admin` 均不可委托权限。
+        支持通过 `grantee_account_id` 或 `grantee_username` 指定被授权账户。
         当 `role=agent` 时默认仅授予 `summary:read`；`attachment:raw_read` 与 `candidate:write` 必须单独显式传入 `scopes`。
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -280,8 +324,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /v1/persons/{personId}/grants/{grantId}:
     parameters:
@@ -297,7 +341,7 @@ paths:
       operationId: revokeGrant
       summary: 即时撤销授权（写入 revoked_at）
       description: 撤销后服务端立即拒绝被撤权者的后续 API 访问与新上下文装载，并写入 `audits`。
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       responses:
         "200":
           description: 撤销成功，返回带 `revoked_at` 的授权对象
@@ -311,8 +355,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/persons/{personId}/encounters:
     parameters:
@@ -321,7 +363,7 @@ paths:
       tags: [Encounters]
       operationId: listEncounters
       summary: 分页查询就诊/采集会话记录
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -352,14 +394,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
     post:
       tags: [Encounters]
       operationId: createEncounter
       summary: 创建就诊或采集会话容器
       description: 一次就诊可挂载手机拍照、症状自述、录音及回家后补传的 PDF/出院小结；支持幂等键防重。
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -381,8 +421,45 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /v1/persons/{personId}/encounters/{encounterId}:
+    parameters:
+      - $ref: "#/components/parameters/PersonIdPath"
+      - name: encounterId
+        in: path
+        required: true
+        description: 就诊记录 ID
+        schema:
+          type: string
+    patch:
+      tags: [Encounters]
+      operationId: updateEncounter
+      summary: 修订就诊记录并完整保留前版 Revision
+      description: 更新就诊字段前自动递增 `version` 并将修改前完整快照写入 `revisions` 表，绝不覆盖销毁历史版本。
+      x-implementation-status: m1-implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEncounterRequest"
+      responses:
+        "200":
+          description: 修订成功，返回新版本就诊对象
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Encounter"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /v1/persons/{personId}/imports:
     parameters:
@@ -391,7 +468,7 @@ paths:
       tags: [ImportsAndAttachments]
       operationId: listImports
       summary: 分页查询档案的导入任务队列
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -417,18 +494,18 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
     post:
       tags: [ImportsAndAttachments]
       operationId: createImport
       summary: 上传原件或提交手工采集以创建导入任务
       description: |
-        - 强制携带 `Idempotency-Key` 防止弱网重试产生重复任务。
-        - 原件私存并计算 SHA-256，仅按 `(person_id, sha256)` 在当前档案内部查重；不同档案即使上传相同文件也不得暴露跨人重复信息。
+        - 支持 `Idempotency-Key` 防止弱网重试产生重复任务与重复附件（相同键不同负载返回 `409 idempotency_key_conflict`）。
+        - 0 字节损坏文件返回 `422 corrupted_empty_file`，不阻断同批其他文件。
+        - 原件私存并计算 SHA-256，仅按 `(person_id, sha256)` 在当前档案内部查重：同档案重复件返回 `duplicate_in_person: true` 与 `status: duplicate_skipped`（`warning_flags: ["duplicate_in_person"]`）；不同档案即使上传完全相同字节也正常独立存盘，返回 `duplicate_in_person: false`，绝不暴露跨人信息。
+        - 若提交的 `extracted_patient_name` 与当前 `Person.display_name` 不一致，自动标记 `name_mismatch_detected: true`、`warning_flags: ["name_mismatch"]`、`status: "needs_review"` 强制人工核对。
         - 若为录音文件，必须显式提交 `consent_recorded=true` 确认已取得参与者同意。
         - 无模型/关闭算力时直接进入待人工核对（`needs_review`），流程不阻塞。
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -442,17 +519,17 @@ paths:
               $ref: "#/components/schemas/CreateManualImportRequest"
       responses:
         "201":
-          description: 导入任务创建成功（同步手填或小件入队）
+          description: 导入任务创建成功（或同人重复件已标记 `duplicate_skipped`）
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ImportJob"
+                $ref: "#/components/schemas/CreateImportResponse"
         "202":
           description: 导入任务已入队异步处理
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ImportJob"
+                $ref: "#/components/schemas/CreateImportResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -460,19 +537,13 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: 同档案内部检测到重复文件（仅当同一 `person_id` 已存在相同 SHA-256 且未显式跳过时返回；绝不跨人触发）
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/Conflict"
         "422":
-          description: 损坏文件（如 0 字节 PDF）或缺少录音同意声明
+          description: 损坏文件（`corrupted_empty_file`）或缺少录音同意声明
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/imports/{importId}:
     parameters:
@@ -486,11 +557,11 @@ paths:
       tags: [ImportsAndAttachments]
       operationId: getImportJob
       summary: 查询单个导入任务状态、告警标志与候选结构化载荷
-      description: "强制服务端鉴权：根据 `importId` 反查所属 `person_id`，并校验当前操作者对该 `person_id` 拥有有效 `Grant`；无权时返回 `403`（或 `404`）且零信息泄露。"
-      x-implementation-status: m1-planned
+      description: "强制服务端鉴权：根据 `importId` 反查所属 `person_id`，并校验当前操作者对该 `person_id` 拥有有效 `Grant`；无权时返回 `403` 且零信息泄露。"
+      x-implementation-status: m1-implemented
       responses:
         "200":
-          description: 导入任务详情（含 `name_mismatch_detected`、`warning_flags` 与候选数据）
+          description: 导入任务详情（含 `name_mismatch_detected`、`warning_flags`、附件摘要与候选数据）
           content:
             application/json:
               schema:
@@ -501,8 +572,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/imports/{importId}/confirm:
     parameters:
@@ -517,11 +586,11 @@ paths:
       operationId: confirmImportJob
       summary: 人工核对并确认/驳回导入候选，发布正式健康事实
       description: |
-        - 仅 `owner` / `guardian` 可发布为 `confirmed` 正式记录（`agent` 严禁调用）。
-        - 当任务存在 `name_mismatch_detected=true`（如原件姓名「林明渊」与目标档案「林明远」冲突）时，必须显式提交 `acknowledge_name_mismatch=true` 与核对说明，否则返回 `422` 强制拦截。
+        - 仅 `owner` / `guardian` 可发布为 `confirmed` 正式记录（`agent` 与 `caregiver` 严禁调用）。
+        - 当任务存在 `name_mismatch_detected=true`（如原件姓名「林明渊」与目标档案「林明远」冲突）且未提交 `acknowledge_name_mismatch=true` 时，返回 **`409 name_mismatch_confirmation_required`** 强制拦截。
         - 当存在 `ocr_suspect`（小数点/药量/单位异常）时，必须提交经人工核对后的结构化值，严禁静默发布。
-        - 发布后保留原件 `SourceRef` 与修订前 `Revision`，不自动覆盖家庭照护约定与既有处方用药计划。
-      x-implementation-status: m1-planned
+        - 发布后在单一事务中生成/更新 `Encounter`、挂接原件 `SourceRef`、保留 `Revision` 快照并写入 `audits`，不自动覆盖家庭照护约定与既有处方用药计划。
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -532,7 +601,7 @@ paths:
               $ref: "#/components/schemas/ConfirmImportRequest"
       responses:
         "200":
-          description: 核对确认完成，返回更新后的导入任务与生成的 `source_ref_id`
+          description: 核对确认完成，返回更新后的导入任务、就诊记录与 `SourceRef`
           content:
             application/json:
               schema:
@@ -545,14 +614,18 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          description: 存在未显式确认的人名冲突或 OCR 高危读数拦截
+        "409":
+          description: 存在未显式确认的人名冲突（`name_mismatch_confirmation_required`）或幂等键冲突
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
+        "422":
+          description: 候选字段或 OCR 高危读数校验未通过
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/persons/{personId}/attachments/{attachmentId}:
     parameters:
@@ -568,9 +641,9 @@ paths:
       operationId: downloadAttachment
       summary: 鉴权流式回看/下载私有原件附件
       description: |
-        原件绝不存放在公开静态目录。服务端必须同时校验 `(caller, personId)` 具备有效 `Grant`（`agent` 须具备单独显式 `attachment:raw_read` 作用域）且 `attachment.person_id == personId`。
-        响应强制附带 `Cache-Control: private, no-store`。
-      x-implementation-status: m1-planned
+        原件绝不存放在公开静态目录（支持磁盘可选 AES-256-GCM 透明加解密）。服务端必须同时校验 `(caller, personId)` 具备有效 `Grant`（`agent` 须具备单独显式 `attachment:raw_read` 作用域）且 `attachment.person_id == personId`。
+        响应强制附带 `Cache-Control: private, no-store` 与 `X-Content-Type-Options: nosniff`。
+      x-implementation-status: m1-implemented
       responses:
         "200":
           description: 原始附件二进制流
@@ -580,12 +653,17 @@ paths:
               schema:
                 type: string
                 example: private, no-store
+            X-Content-Type-Options:
+              description: 禁止浏览器 MIME 嗅探
+              schema:
+                type: string
+                example: nosniff
             Content-Disposition:
               description: 安全文件名（遵循 RFC 6266）
               schema:
                 type: string
             X-Attachment-SHA256:
-              description: 附件 SHA-256 摘要，便于客户端校验完整性
+              description: 附件明文 SHA-256 摘要，便于客户端校验完整性
               schema:
                 type: string
           content:
@@ -601,7 +679,15 @@ paths:
               schema:
                 type: string
                 format: binary
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
             audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            text/plain:
               schema:
                 type: string
                 format: binary
@@ -615,8 +701,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/persons/{personId}/observations:
     parameters:
@@ -626,7 +710,7 @@ paths:
       operationId: listObservations
       summary: 分页查询体征与检验观察值
       description: 严格保留原值、原单位、采样时区、设备来源与采样场景（空腹/餐后/未知），不同单位不隐式混算。
-      x-implementation-status: m2-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -634,6 +718,16 @@ paths:
         - name: metric_code
           in: query
           description: 指标代码（如 `glucose`、`uric_acid`、`heart_rate`）
+          schema:
+            type: string
+        - name: unit_raw
+          in: query
+          description: 按原始单位精确过滤（如 `mmol/L`、`mg/dL`、`μmol/L`）
+          schema:
+            type: string
+        - name: body_region
+          in: query
+          description: 按身体区域或 `metabolic` 过滤
           schema:
             type: string
         - name: source_device
@@ -667,14 +761,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
     post:
       tags: [Observations]
       operationId: createObservation
       summary: 录入结构化体征或检验观察值
-      description: 支持 `Idempotency-Key` 与 `(person_id, source_device, dedup_key)` 精确去重；不按同一分钟合并两条真实读数。缺失参考范围或场景时留空/`unknown`。
-      x-implementation-status: m2-planned
+      description: 支持 `Idempotency-Key` 与 `(person_id, source_device, dedup_key)` 精确去重（同一设备重复导入返回已有记录而不增加重复行）；严禁按同一分钟合并两条真实读数。缺失参考范围或场景时留空/`unknown`。
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -684,6 +776,12 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateObservationRequest"
       responses:
+        "200":
+          description: 命中 `(person_id, source_device, dedup_key)` 精确去重，幂等返回已有观察值（不新增重复行）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Observation"
         "201":
           description: 观察值录入成功
           content:
@@ -697,13 +795,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: 同一 `(person_id, source_device, dedup_key)` 重复导入
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
+          $ref: "#/components/responses/Conflict"
 
   /v1/persons/{personId}/medication-plans:
     parameters:
@@ -713,7 +805,7 @@ paths:
       operationId: listMedicationPlans
       summary: 分页查询用药计划（含历史已停药计划）
       description: 处方计划与实际执行记录分别查询与导出；默认可筛选 `status=active` 或查全部留史记录。
-      x-implementation-status: m2-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -733,14 +825,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
     post:
       tags: [Medications]
       operationId: createMedicationPlan
       summary: 新建用药计划
       description: 仅 `owner` / `guardian` 可创建或变更处方计划（`agent` 与 `caregiver` 不可擅改处方剂量）。
-      x-implementation-status: m2-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -762,8 +852,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /v1/persons/{personId}/medication-plans/{planId}:
     parameters:
@@ -778,8 +868,8 @@ paths:
       tags: [Medications]
       operationId: updateMedicationPlan
       summary: 更新或停用用药计划（停药只终止未来，绝不删除历史）
-      description: 将 `status` 更新为 `stopped` 时记录 `stopped_at` 与 `stop_reason`，所有历史计划版本与关联 `DoseEvent` 永久保留。
-      x-implementation-status: m2-planned
+      description: 将 `status` 更新为 `stopped` 时记录 `stopped_at` 与 `stop_reason`，递增 `version` 并写入 `revisions`；所有历史计划版本与关联 `DoseEvent` 永久保留。
+      x-implementation-status: m1-implemented
       requestBody:
         required: true
         content:
@@ -801,8 +891,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/persons/{personId}/dose-events:
     parameters:
@@ -811,8 +899,8 @@ paths:
       tags: [Medications]
       operationId: listDoseEvents
       summary: 分页查询实际服药执行记录
-      description: 独立于处方计划返回真实服药打卡记录，用于复诊对照导出。
-      x-implementation-status: m2-planned
+      description: 独立于处方计划返回真实服药打卡记录，用于复诊对照导出与指标曲线叠加展示。
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -840,8 +928,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
     post:
       tags: [Medications]
       operationId: createDoseEvent
@@ -850,7 +936,7 @@ paths:
         - 支持 `owner`、`guardian`、`caregiver`（具备 `dose:write`）打卡；**严禁 `agent` 自行写入已执行记录**。
         - 未打卡保持 `unknown`，绝不自动标记为漏服；已发送通知绝不自动记为 `taken`。
         - 跳过或逾期时响应绝不自动建议补服剂量。
-      x-implementation-status: m2-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -872,8 +958,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /v1/persons/{personId}/follow-ups:
     parameters:
@@ -883,7 +969,7 @@ paths:
       operationId: listFollowUps
       summary: 分页查询复查与随访事项
       description: 明确区分日期来源（`doctor_explicit` / `user_set` / `inferred_pending`）与状态（`pending` / `due` / `overdue` / `completed` / `cancelled`）。
-      x-implementation-status: m1-planned
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -907,14 +993,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
     post:
       tags: [FollowUpsAndCareGoals]
       operationId: createFollowUp
       summary: 创建复查事项（支持手动录入及关联原件依据）
-      description: 推测日期（`inferred_pending`）创建后必须处于 `pending_review` 确认状态，不可直接作为已确认医嘱复查日。
-      x-implementation-status: m1-planned
+      description: 推测日期（`inferred_pending`）创建后必须处于 `pending` / `pending_review` 确认状态，不可直接作为已确认医嘱复查日。
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -936,8 +1020,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /v1/persons/{personId}/follow-ups/{followUpId}:
     parameters:
@@ -952,8 +1036,8 @@ paths:
       tags: [FollowUpsAndCareGoals]
       operationId: updateFollowUp
       summary: 更新复查状态、确认推测日期或标记完成并关联新报告
-      description: 标记 `status=completed` 时可传入 `completed_encounter_id` / `completed_attachment_id` 闭环关联新检查原件。
-      x-implementation-status: m1-planned
+      description: 标记 `status=completed` 时可传入 `completed_encounter_id` / `completed_attachment_id` 闭环关联新检查原件，修订前快照保留至 `revisions`。
+      x-implementation-status: m1-implemented
       requestBody:
         required: true
         content:
@@ -975,8 +1059,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/persons/{personId}/care-goals:
     parameters:
@@ -1011,7 +1093,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "501":
-          $ref: "#/components/responses/NotImplementedM0"
+          $ref: "#/components/responses/NotImplemented"
     post:
       tags: [FollowUpsAndCareGoals]
       operationId: createCareGoal
@@ -1048,7 +1130,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "501":
-          $ref: "#/components/responses/NotImplementedM0"
+          $ref: "#/components/responses/NotImplemented"
 
   /v1/persons/{personId}/care-goals/{goalId}:
     parameters:
@@ -1087,7 +1169,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "501":
-          $ref: "#/components/responses/NotImplementedM0"
+          $ref: "#/components/responses/NotImplemented"
 
   /v1/persons/{personId}/timeline:
     parameters:
@@ -1096,8 +1178,8 @@ paths:
       tags: [ViewsAndExport]
       operationId: getPersonTimeline
       summary: 分页查询档案统一健康时间线
-      description: 聚合当前档案的就诊、导入附件、观察值、用药变更与复查事件，严格返回每项的 `source_ref_id`、`confirmation_status`、三个区分日期与 `updated_at`。
-      x-implementation-status: m1-planned
+      description: 聚合当前档案的就诊、导入附件、观察值、用药计划、服药事件与复查事项，严格返回每项的 `source_ref_id`、`attachment_id`、`confirmation_status`、三个区分日期与 `updated_at`。
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/CursorParam"
         - $ref: "#/components/parameters/LimitParam"
@@ -1146,8 +1228,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/persons/{personId}/summary:
     parameters:
@@ -1193,7 +1273,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "501":
-          $ref: "#/components/responses/NotImplementedM0"
+          $ref: "#/components/responses/NotImplemented"
 
   /v1/persons/{personId}/export:
     parameters:
@@ -1201,39 +1281,45 @@ paths:
     post:
       tags: [ViewsAndExport]
       operationId: exportPersonArchive
-      summary: 按人导出结构化健康档案、附件与 SHA-256 校验清单
+      summary: 按人导出结构化健康档案、附件与 SHA-256 校验清单（ZIP）
       description: |
         - 仅 `owner` / `guardian`（具 `export:read`）可调用；绝不混入其他 `Person` 数据。
-        - 复诊导出时将处方用药计划（`medication_plans`）与实际服药执行记录（`dose_events`）分别输出。
-        - 导出包含完整 `manifest.json`（每份原件的 `attachment_id`、`sha256`、`size_bytes`），用于空目录恢复一致性校验；操作强制写入 `audits`。
-      x-implementation-status: m1-planned
+        - 直接返回标准 `application/zip`，内含 `manifest.json`（每份原件的 `attachment_id`、`sha256`、`size_bytes`）、`records.json`（处方计划与实际执行记录分别输出）及 `attachments/` 原始文件。
+        - 操作强制写入 `audits`（零 PHI）。
+      x-implementation-status: m1-implemented
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/ExportPersonRequest"
       responses:
         "200":
-          description: 导出清单与结构化数据载荷（或受保护打包元数据）
-          content:
-            application/json:
+          description: 严格按 `personId` 隔离的 ZIP 导出压缩包（含 `manifest.json`、`records.json` 与 `attachments/`）
+          headers:
+            Cache-Control:
               schema:
-                $ref: "#/components/schemas/ExportPersonResponse"
+                type: string
+                example: private, no-store
+            Content-Disposition:
+              schema:
+                type: string
+          content:
             application/zip:
               schema:
                 type: string
                 format: binary
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportPersonResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "501":
-          $ref: "#/components/responses/NotImplementedM0"
 
   /v1/persons/{personId}/compute/assist:
     parameters:
@@ -1271,7 +1357,7 @@ paths:
                   description: 首次外发至外部算力服务前用户显式签署的同意记录 ID
       responses:
         "501":
-          $ref: "#/components/responses/NotImplementedM0"
+          $ref: "#/components/responses/NotImplemented"
         "503":
           description: 受控算力已关闭或 OwnCore 算力服务未就绪
           content:
@@ -1284,8 +1370,8 @@ components:
     BearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: JWT
-      description: M1 本地认证签发的会话令牌（M5 可经 `AuthProvider` 扩展衔接 OwnCore）。
+      bearerFormat: OpaqueSessionToken
+      description: M1 本地认证签发的会话令牌（数据库仅存储 HMAC-SHA256 哈希；M5 可经 `AuthProvider` 扩展衔接 OwnCore）。
 
   parameters:
     PersonIdPath:
@@ -1299,8 +1385,8 @@ components:
     IdempotencyKey:
       name: Idempotency-Key
       in: header
-      required: true
-      description: 客户端生成的幂等键（建议 UUID v4），确保弱网重试上传、打卡与核对提交不产生重复记录。
+      required: false
+      description: 客户端生成的幂等键（建议 UUID v4），移动弱网重试上传、体征录入、服药打卡与核对提交应携带此请求头以确保不产生重复记录；同键不同负载返回 `409 idempotency_key_conflict`。
       schema:
         type: string
         minLength: 8
@@ -1356,21 +1442,37 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
-    NotImplementedM0:
-      description: M0 骨架阶段尚未实现的计划端点或未就绪外部契约
+    Conflict:
+      description: 幂等键负载冲突（`idempotency_key_conflict`）或业务状态冲突
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotImplemented:
+      description: 计划于后续里程碑（M2/M5）实现或外部依赖尚未就绪的端点
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: not_implemented_in_m0
-            message: endpoint is planned for M1/M2 and not implemented in M0 scaffold
-            request_id: req_m0_example
+            code: not_implemented
+            message: endpoint is planned for a subsequent milestone or external dependency is unready
+            request_id: req_m1_example
 
   schemas:
     ImplementationStatus:
       type: string
-      enum: [m0-scaffold, m1-planned, m2-planned, external-unready]
+      enum: [m0-scaffold, m1-implemented, m2-planned, external-unready]
+
+    BodyRegionStatus:
+      type: string
+      enum: [has_records, follow_up_needed, report_abnormal, no_data]
+      description: 四态双通道状态枚举；`no_data` 必须渲染中性灰「暂无资料」，绝不渲染健康绿灯。
+
+    MedicationMarkerEventType:
+      type: string
+      enum: [plan_started, plan_stopped, dose_taken, dose_backfilled, dose_skipped, dose_unknown]
+      description: 叠加于指标趋势曲线时间轴上的用药计划与执行标记类型。
 
     Role:
       type: string
@@ -1519,14 +1621,14 @@ components:
 
     MetaResponse:
       type: object
-      required: [service, version, auth_mode, compute_enabled, compute_provider, capabilities]
+      required: [service, version, auth_mode, compute_enabled, compute_provider, synthetic_seed_enabled, capabilities]
       properties:
         service:
           type: string
           example: healthd
         version:
           type: string
-          example: 0.1.0-m0
+          example: 0.2.0-m1
         auth_mode:
           type: string
           enum: [local, owncore]
@@ -1537,26 +1639,33 @@ components:
         compute_provider:
           type: string
           example: disabled
+        synthetic_seed_enabled:
+          type: boolean
+          example: false
+          description: 当前实例是否显式启用 `-seed-synthetic` 合成演示数据模式（默认 false）
         capabilities:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/ImplementationStatus"
           example:
-            healthz: m0-scaffold
-            meta: m0-scaffold
-            sqlite_baseline_schema: m0-scaffold
-            local_auth: m1-planned
-            persons_and_grants: m1-planned
-            encounters_and_imports: m1-planned
-            private_attachments: m1-planned
-            follow_ups: m1-planned
-            observations: m2-planned
-            medication_and_dose_events: m2-planned
+            healthz: m1-implemented
+            meta: m1-implemented
+            sqlite_baseline_schema: m1-implemented
+            local_auth: m1-implemented
+            persons_and_grants: m1-implemented
+            encounters_and_imports: m1-implemented
+            private_attachments: m1-implemented
+            follow_ups: m1-implemented
+            observations: m1-implemented
+            medication_and_dose_events: m1-implemented
+            person_overview_and_trends: m1-implemented
+            person_export_and_backup: m1-implemented
+            mobile_h5_pwa: m1-implemented
             care_goals: m2-planned
+            clinical_summary: m2-planned
             owncore_auth: external-unready
             owncore_compute: external-unready
-            mobile_push: external-unready
-            wechat_subscribe: external-unready
+            android_native_push: external-unready
 
     LoginRequest:
       type: object
@@ -1602,17 +1711,18 @@ components:
 
     AuthMeResponse:
       type: object
-      required: [account, active_grants_count]
+      required: [account, accessible_person_count]
       properties:
         account:
           $ref: "#/components/schemas/AccountSummary"
-        active_grants_count:
+        accessible_person_count:
           type: integer
           minimum: 0
+          description: 当前账号拥有有效 Grant 的健康档案数（无 Grant 的 `system_admin` 返回 0）
 
-    Person:
+    PersonWithGrant:
       type: object
-      required: [id, display_name, is_minor, biological_sex, created_by_account_id, created_at, updated_at]
+      required: [id, display_name, is_minor, biological_sex, my_role, my_scopes, created_at, updated_at]
       properties:
         id:
           type: string
@@ -1628,15 +1738,18 @@ components:
           enum: [female, male, other, unknown]
         is_minor:
           type: boolean
-        caller_role:
-          oneOf:
-            - $ref: "#/components/schemas/Role"
-            - type: "null"
-          description: 当前调用者对该档案的有效角色
-        data_as_of:
+        my_role:
+          $ref: "#/components/schemas/Role"
+          description: 当前调用者对该档案的有效最小权限角色
+        my_scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrantScope"
+          description: 当前调用者对该档案的有效细粒度作用域列表
+        data_updated_at:
           type: ["string", "null"]
           format: date-time
-          description: 该档案最新已确认资料更新时间
+          description: 该档案最新资料更新时间（无数据时为 null）
         created_by_account_id:
           type: string
         archived_at:
@@ -1675,11 +1788,186 @@ components:
         items:
           type: array
           items:
-            $ref: "#/components/schemas/Person"
+            $ref: "#/components/schemas/PersonWithGrant"
         next_cursor:
           type: ["string", "null"]
         pagination:
           $ref: "#/components/schemas/PaginationMeta"
+
+    OverviewCounts:
+      type: object
+      required:
+        - encounters
+        - pending_imports
+        - due_follow_ups
+        - overdue_follow_ups
+        - active_medications
+        - observations
+      properties:
+        encounters:
+          type: integer
+          minimum: 0
+        pending_imports:
+          type: integer
+          minimum: 0
+        due_follow_ups:
+          type: integer
+          minimum: 0
+        overdue_follow_ups:
+          type: integer
+          minimum: 0
+        active_medications:
+          type: integer
+          minimum: 0
+        observations:
+          type: integer
+          minimum: 0
+
+    BodyRegionCard:
+      type: object
+      required: [region_code, region_label, status, latest_evidence, next_step, record_count]
+      properties:
+        region_code:
+          type: string
+          example: metabolic
+          description: 身体区域代码（如 `metabolic`、`thyroid`、`cardiovascular`、`respiratory`、`digestive`、`musculoskeletal`）
+        region_label:
+          type: string
+          example: 代谢专区
+        status:
+          $ref: "#/components/schemas/BodyRegionStatus"
+        latest_evidence:
+          type: string
+        next_step:
+          type: string
+        record_count:
+          type: integer
+          minimum: 0
+        latest_occurred_at:
+          type: ["string", "null"]
+          format: date-time
+
+    MetricSeriesPoint:
+      type: object
+      required: [observation_id, value_raw, unit_raw, abnormal_flag, sampled_at, sampled_tz, context_tag]
+      properties:
+        observation_id:
+          type: string
+        value_raw:
+          type: string
+        value_num:
+          type: ["number", "null"]
+        unit_raw:
+          type: string
+        abnormal_flag:
+          $ref: "#/components/schemas/AbnormalFlag"
+        sampled_at:
+          type: string
+          format: date-time
+        sampled_tz:
+          type: string
+        context_tag:
+          $ref: "#/components/schemas/ContextTag"
+        source_ref_id:
+          type: ["string", "null"]
+
+    MetricSeries:
+      type: object
+      required: [series_key, metric_code, metric_name, body_region, unit_raw, source_device, source_device_label, ref_range_raw, points]
+      description: 按 `series_key = metric_code|unit_raw|source_device` 严格分轨聚合的指标时间序列；严禁混画不同单位或不同设备。
+      properties:
+        series_key:
+          type: string
+          example: "glucose|mmol/L|fingerstick_meter"
+        metric_code:
+          type: string
+          example: glucose
+        metric_name:
+          type: string
+          example: 指尖空腹血糖
+        body_region:
+          type: string
+          example: metabolic
+        unit_raw:
+          type: string
+          example: mmol/L
+        source_device:
+          type: string
+          example: fingerstick_meter
+        source_device_label:
+          type: string
+          example: 家用指尖血糖仪
+        ref_range_raw:
+          type: string
+          example: "3.9 - 6.1"
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricSeriesPoint"
+
+    MedicationMarker:
+      type: object
+      required: [id, medication_plan_id, medication_name, dose_label, event_type, occurred_at, body_region, notes]
+      description: 叠加于指标曲线时间轴上的用药起止与打卡标记（仅展示历史时间关联，绝不自动建议调整剂量）。
+      properties:
+        id:
+          type: string
+        medication_plan_id:
+          type: string
+        medication_name:
+          type: string
+        dose_label:
+          type: string
+          example: 500mg
+        event_type:
+          $ref: "#/components/schemas/MedicationMarkerEventType"
+        occurred_at:
+          type: string
+          format: date-time
+        body_region:
+          type: string
+        notes:
+          type: string
+
+    PersonOverviewResponse:
+      type: object
+      required:
+        - person
+        - data_updated_at
+        - counts
+        - body_regions
+        - metric_series
+        - medication_markers
+        - active_medications
+        - upcoming_follow_ups
+      properties:
+        person:
+          $ref: "#/components/schemas/PersonWithGrant"
+        data_updated_at:
+          type: ["string", "null"]
+          format: date-time
+        counts:
+          $ref: "#/components/schemas/OverviewCounts"
+        body_regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/BodyRegionCard"
+        metric_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricSeries"
+        medication_markers:
+          type: array
+          items:
+            $ref: "#/components/schemas/MedicationMarker"
+        active_medications:
+          type: array
+          items:
+            $ref: "#/components/schemas/MedicationPlan"
+        upcoming_follow_ups:
+          type: array
+          items:
+            $ref: "#/components/schemas/FollowUp"
 
     Grant:
       type: object
@@ -1690,6 +1978,10 @@ components:
         person_id:
           type: string
         grantee_account_id:
+          type: string
+        grantee_username:
+          type: string
+        grantee_display_name:
           type: string
         granted_by_account_id:
           type: string
@@ -1719,9 +2011,12 @@ components:
 
     CreateGrantRequest:
       type: object
-      required: [grantee_account_id, role]
+      required: [role]
+      description: 须提供 `grantee_account_id` 或 `grantee_username` 二选一以定位目标账户。
       properties:
         grantee_account_id:
+          type: string
+        grantee_username:
           type: string
         role:
           $ref: "#/components/schemas/Role"
@@ -1889,6 +2184,36 @@ components:
           enum: [clinician_document, user_manual, device_import, audio_transcript, model_candidate]
           default: user_manual
 
+    UpdateEncounterRequest:
+      type: object
+      properties:
+        encounter_type:
+          type: string
+          enum: [outpatient, inpatient, emergency, physical_exam, home_visit, telehealth, self_record, other]
+        title:
+          type: string
+        facility_name:
+          type: string
+        department_name:
+          type: string
+        clinician_name:
+          type: string
+        chief_complaint:
+          type: string
+        summary:
+          type: string
+        body_region:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        sampled_at:
+          type: ["string", "null"]
+          format: date-time
+        change_reason:
+          type: string
+          description: 写入 `revisions` 的修订原因
+
     EncounterPage:
       type: object
       required: [items]
@@ -1901,6 +2226,32 @@ components:
           type: ["string", "null"]
         pagination:
           $ref: "#/components/schemas/PaginationMeta"
+
+    AttachmentSummary:
+      type: object
+      required: [id, person_id, original_filename, mime_type, media_kind, size_bytes, sha256, encryption_scheme, created_at]
+      properties:
+        id:
+          type: string
+        person_id:
+          type: string
+        original_filename:
+          type: string
+        mime_type:
+          type: string
+        media_kind:
+          $ref: "#/components/schemas/MediaKind"
+        size_bytes:
+          type: integer
+          minimum: 0
+        sha256:
+          type: string
+        encryption_scheme:
+          type: string
+          enum: [none, aes-256-gcm]
+        created_at:
+          type: string
+          format: date-time
 
     ImportJob:
       type: object
@@ -1925,6 +2276,10 @@ components:
           type: ["string", "null"]
         attachment_id:
           type: ["string", "null"]
+        attachment:
+          oneOf:
+            - $ref: "#/components/schemas/AttachmentSummary"
+            - type: "null"
         source_ref_id:
           type: ["string", "null"]
         job_type:
@@ -1949,7 +2304,7 @@ components:
           type: array
           items:
             type: string
-          description: 风险提示列表（如 `name_mismatch`、`ocr_decimal_suspect`、`ocr_unit_suspect`、`missing_ref_range`）
+          description: 风险提示列表（如 `name_mismatch`、`duplicate_in_person`、`ocr_decimal_suspect`、`ocr_unit_suspect`、`missing_ref_range`）
         error_code:
           type: ["string", "null"]
         error_message:
@@ -1970,9 +2325,25 @@ components:
           type: string
           format: date-time
 
+    CreateImportResponse:
+      type: object
+      required: [import_job, duplicate_in_person]
+      properties:
+        import_job:
+          $ref: "#/components/schemas/ImportJob"
+        attachment:
+          oneOf:
+            - $ref: "#/components/schemas/AttachmentSummary"
+            - type: "null"
+        duplicate_in_person:
+          type: boolean
+          description: 仅当同一 `person_id` 下已存在相同 SHA-256 附件时为 true；绝不跨档案泄漏
+        message:
+          type: string
+
     CreateImportMultipartRequest:
       type: object
-      required: [file, media_kind]
+      required: [file]
       properties:
         file:
           type: string
@@ -1982,6 +2353,20 @@ components:
         job_type:
           $ref: "#/components/schemas/ImportJobType"
           default: manual_capture
+        title:
+          type: string
+        encounter_type:
+          type: string
+          enum: [outpatient, inpatient, emergency, physical_exam, home_visit, telehealth, self_record, other]
+        body_region:
+          type: string
+        chief_complaint:
+          type: string
+        summary:
+          type: string
+        extracted_patient_name:
+          type: string
+          description: 可选提取到的原件患者姓名，若与当前档案 `display_name` 不符则触发强制人名冲突复核
         encounter_id:
           type: ["string", "null"]
         batch_id:
@@ -2007,6 +2392,18 @@ components:
           type: ["string", "null"]
         title:
           type: string
+        encounter_type:
+          type: string
+          enum: [outpatient, inpatient, emergency, physical_exam, home_visit, telehealth, self_record, other]
+          default: self_record
+        body_region:
+          type: string
+        chief_complaint:
+          type: string
+        summary:
+          type: string
+        extracted_patient_name:
+          type: string
         notes:
           type: string
         occurred_at:
@@ -2021,17 +2418,28 @@ components:
 
     ConfirmImportRequest:
       type: object
-      required: [decision]
       properties:
         decision:
           type: string
           enum: [confirm, reject]
+          default: confirm
         acknowledge_name_mismatch:
           type: boolean
           default: false
-          description: 存在人名冲突时必须显式置 true 才允许确认
+          description: 存在人名冲突时必须显式置 true 才允许确认，否则返回 `409 name_mismatch_confirmation_required`
         name_mismatch_reason:
           type: ["string", "null"]
+        title:
+          type: string
+        encounter_type:
+          type: string
+          enum: [outpatient, inpatient, emergency, physical_exam, home_visit, telehealth, self_record, other]
+        body_region:
+          type: string
+        chief_complaint:
+          type: string
+        summary:
+          type: string
         occurred_at:
           type: ["string", "null"]
           format: date-time
@@ -2042,6 +2450,9 @@ components:
           type: ["string", "null"]
         attribution_role:
           $ref: "#/components/schemas/AttributionRole"
+        page_number:
+          type: ["integer", "null"]
+          minimum: 1
         confirmed_payload:
           type: object
           additionalProperties: true
@@ -2049,10 +2460,18 @@ components:
 
     ConfirmImportResponse:
       type: object
-      required: [import_job, created_source_ref_ids, confirmation_status, updated_at]
+      required: [import_job]
       properties:
         import_job:
           $ref: "#/components/schemas/ImportJob"
+        encounter:
+          oneOf:
+            - $ref: "#/components/schemas/Encounter"
+            - type: "null"
+        source_ref:
+          oneOf:
+            - $ref: "#/components/schemas/SourceRef"
+            - type: "null"
         created_source_ref_ids:
           type: array
           items:
@@ -2739,6 +3158,13 @@ components:
           type: ["string", "null"]
         attachment_id:
           type: ["string", "null"]
+        attachment_filename:
+          type: ["string", "null"]
+        attachment_mime_type:
+          type: ["string", "null"]
+        page_number:
+          type: ["integer", "null"]
+          minimum: 1
         attribution_role:
           oneOf:
             - $ref: "#/components/schemas/AttributionRole"

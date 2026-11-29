@@ -25,7 +25,7 @@
 
   <!-- Android Status Bar -->
   <text x="30" y="38" class="t-xs" font-weight="600" fill="#0F172A">09:42</text>
-  <text x="150" y="38" class="t-xs" fill="#475569">OwnCore.Health · 移动网页</text>
+  <text x="142" y="38" class="t-xs" fill="#475569">OwnCore.Health · 移动 H5 / PWA</text>
   <!-- Signal / Battery simple geometric icons -->
   <rect x="332" y="32" width="3" height="6" rx="1" fill="#475569"/>
   <rect x="337" y="30" width="3" height="8" rx="1" fill="#475569"/>
@@ -125,7 +125,8 @@
     <text x="72" y="483" font-size="10" fill="#B91C1C">幂等键已就绪 · 联网后点击重试不重复</text>
     <!-- Status Badge -->
     <rect x="296" y="438" width="90" height="22" rx="11" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1"/>
-    <text x="341" y="453" text-anchor="middle" class="t-red" font-size="10.5">✕ 未上传</text>
+    <path d="M311 446 l6 6 M317 446 l-6 6" fill="none" stroke="#B91C1C" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="348" y="453" text-anchor="middle" class="t-red" font-size="10.5">未上传</text>
     <rect x="310" y="466" width="76" height="20" rx="5" fill="#FFFFFF" stroke="#B91C1C" stroke-width="1"/>
     <text x="348" y="480" text-anchor="middle" font-size="10" font-weight="600" fill="#B91C1C">重试上传</text>
 
@@ -149,7 +150,8 @@
     <text x="72" y="610" class="t-xs">10-18 07:20 · 场景：空腹 · 家用血糖仪</text>
     <text x="72" y="623" class="t-xs">已归入代谢专区 · 随时可回看记录</text>
     <rect x="296" y="582" width="90" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
-    <text x="341" y="597" text-anchor="middle" class="t-teal" font-size="10.5">✓ 已确认</text>
+    <path d="M310 593 l2.5 2.5 l5 -5.5" fill="none" stroke="#0F766E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="348" y="597" text-anchor="middle" class="t-teal" font-size="10.5">已确认</text>
 
     <!-- Queue Item 4: 未打卡=未知 -->
     <rect x="24" y="638" width="372" height="56" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2"/>
@@ -170,27 +172,29 @@
     <path d="M42 726 v-4 a4 4 0 0 1 8 0 v4" fill="none" stroke="#0F172A" stroke-width="1.6"/>
     <text x="64" y="726" class="t-body" font-weight="700">隐私提示：通知与锁屏隐藏具体病情</text>
     <text x="64" y="744" class="t-xs">锁屏仅提示「有 1 条健康待办」，绝不暴露病名、药名与数值</text>
-    <text x="64" y="756" class="t-xs">注：M1/M2 为移动网页采集，Android 原生通知在 M3 验收</text>
+    <text x="64" y="756" class="t-xs">注：M1/M2 为移动 H5 / PWA 采集，Android 原生通知在 M3 验收</text>
   </g>
 
-  <!-- 6. Bottom Navigation Bar -->
+  <!-- 6. Bottom Navigation Bar (4-tab M1 Mobile H5) -->
   <g id="bottom-nav">
     <rect x="14" y="772" width="392" height="66" rx="0" fill="#FFFFFF"/>
     <line x1="14" y1="772" x2="406" y2="772" stroke="#E2E8F0" stroke-width="1.2"/>
-    <!-- Tab 1 Active -->
+    <!-- Tab 1 Active: 速记 -->
     <rect x="28" y="780" width="84" height="46" rx="8" fill="#F0FDFA"/>
-    <circle cx="70" cy="795" r="5" fill="#0F766E"/>
-    <text x="70" y="817" text-anchor="middle" class="t-teal">采集</text>
-    <!-- Tab 2 -->
-    <rect x="155" y="790" width="12" height="10" rx="2" fill="none" stroke="#64748B" stroke-width="1.5"/>
-    <text x="161" y="817" text-anchor="middle" class="t-sub">待办</text>
-    <!-- Tab 3 -->
-    <line x1="248" y1="792" x2="262" y2="792" stroke="#64748B" stroke-width="1.5"/>
-    <line x1="248" y1="798" x2="262" y2="798" stroke="#64748B" stroke-width="1.5"/>
+    <circle cx="70" cy="795" r="6" fill="none" stroke="#0F766E" stroke-width="1.5"/>
+    <path d="M70 792 v6 M67 795 h6" fill="none" stroke="#0F766E" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="70" y="817" text-anchor="middle" class="t-teal">速记</text>
+    <!-- Tab 2: 概况 -->
+    <polyline points="154,799 158,795 162,797 167,790" fill="none" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="161" y="817" text-anchor="middle" class="t-sub">概况</text>
+    <!-- Tab 3: 记录 -->
+    <line x1="248" y1="792" x2="262" y2="792" stroke="#64748B" stroke-width="1.5" stroke-linecap="round"/>
+    <line x1="248" y1="798" x2="262" y2="798" stroke="#64748B" stroke-width="1.5" stroke-linecap="round"/>
     <text x="255" y="817" text-anchor="middle" class="t-sub">记录</text>
-    <!-- Tab 4 -->
-    <circle cx="348" cy="794" r="5" fill="none" stroke="#64748B" stroke-width="1.5"/>
-    <text x="348" y="817" text-anchor="middle" class="t-sub">档案</text>
+    <!-- Tab 4: 复查 -->
+    <circle cx="348" cy="795" r="5.5" fill="none" stroke="#64748B" stroke-width="1.5"/>
+    <path d="M348 792.2 v3 l2.2 1.3" fill="none" stroke="#64748B" stroke-width="1.4" stroke-linecap="round"/>
+    <text x="348" y="817" text-anchor="middle" class="t-sub">复查</text>
     <!-- Bottom gesture bar -->
     <rect x="160" y="836" width="100" height="4" rx="2" fill="#94A3B8"/>
   </g>

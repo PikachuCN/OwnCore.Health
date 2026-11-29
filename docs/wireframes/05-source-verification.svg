@@ -42,11 +42,14 @@
   <!-- Pipeline Status Strip -->
   <rect x="16" y="66" width="1248" height="42" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.4"/>
   <text x="32" y="91" class="t-sub" font-weight="700">导入流水线：</text>
-  <text x="112" y="91" class="t-teal">✓ 1.选人(林明远)</text>
+  <path d="M108 87 l2.5 2.5 l5 -5.5" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="120" y="91" class="t-teal">1.选人(林明远)</text>
   <text x="218" y="91" class="t-xs">→</text>
-  <text x="234" y="91" class="t-teal">✓ 2.原件私存与摘要</text>
+  <path d="M232 87 l2.5 2.5 l5 -5.5" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="244" y="91" class="t-teal">2.原件私存与摘要</text>
   <text x="358" y="91" class="t-xs">→</text>
-  <text x="374" y="91" class="t-teal">✓ 3.OCR/转写生成候选</text>
+  <path d="M372 87 l2.5 2.5 l5 -5.5" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="384" y="91" class="t-teal">3.OCR/转写生成候选</text>
   <text x="514" y="91" class="t-xs">→</text>
   <rect x="528" y="75" width="170" height="24" rx="12" fill="#FEF2F2" stroke="#FCA5A5"/>
   <text x="613" y="91" text-anchor="middle" class="t-red" font-size="10.5">▲ 4.人工核对（拦截中）</text>
@@ -60,9 +63,12 @@
   <!-- Left Pane Toolbar: Page Indicator + Audio Segment Toggle -->
   <rect x="17" y="119" width="588" height="46" rx="11" fill="#F1F5F9"/>
   <rect x="28" y="127" width="194" height="30" rx="7" fill="#0F766E"/>
-  <text x="125" y="146" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">📄 原件报告：第2页 / 共3页</text>
+  <path d="M41 136 h6 l3 3 v9 h-9 z M47 136 v3 h3" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linejoin="round"/>
+  <text x="131" y="146" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">原件报告：第2页 / 共3页</text>
   <rect x="230" y="127" width="212" height="30" rx="7" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.3"/>
-  <text x="336" y="146" text-anchor="middle" class="t-teal">🎙 切换录音片段 02:14–02:48</text>
+  <rect x="245" y="135" width="5" height="8" rx="2.5" fill="none" stroke="#0F766E" stroke-width="1.4"/>
+  <path d="M243 141 a4.5 4.5 0 0 0 9 0 M247.5 145.5 v2.5 M245 148 h5" fill="none" stroke="#0F766E" stroke-width="1.3" stroke-linecap="round"/>
+  <text x="344" y="146" text-anchor="middle" class="t-teal">切换录音片段 02:14–02:48</text>
   <!-- Page nav buttons -->
   <rect x="494" y="128" width="28" height="28" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="508" y="146" text-anchor="middle" class="t-body">‹</text>
@@ -129,7 +135,9 @@
 
   <!-- Audio Transcript Segment Preview Box -->
   <rect x="32" y="608" width="558" height="122" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.4"/>
-  <text x="46" y="629" class="t-h3" fill="#0F766E">🎙 关联诊室录音转写片段（已取得参与者同意）</text>
+  <rect x="47" y="618" width="5" height="8" rx="2.5" fill="none" stroke="#0F766E" stroke-width="1.4"/>
+  <path d="M45 624 a4.5 4.5 0 0 0 9 0 M49.5 628.5 v2.5 M47 631 h5" fill="none" stroke="#0F766E" stroke-width="1.3" stroke-linecap="round"/>
+  <text x="60" y="629" class="t-h3" fill="#0F766E">关联诊室录音转写片段（已取得参与者同意）</text>
   <rect x="444" y="614" width="132" height="22" rx="11" fill="#0F766E"/>
   <text x="510" y="629" text-anchor="middle" font-size="10.5" font-weight="600" fill="#FFFFFF">▶ 02:14 – 02:48</text>
 
@@ -187,7 +195,8 @@
   <text x="858" y="392" text-anchor="middle" class="t-sub">mmol/L</text>
   <text x="904" y="392" class="t-xs">场景：空腹 · 参考 3.9–6.1</text>
   <rect x="1142" y="378" width="94" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4"/>
-  <text x="1189" y="393" text-anchor="middle" class="t-teal" font-size="10">✓ 定位第2页</text>
+  <path d="M1152 389 l2.2 2.2 l4.5 -5" fill="none" stroke="#0F766E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1196" y="393" text-anchor="middle" class="t-teal" font-size="10">定位第2页</text>
   <text x="646" y="412" class="t-xs">医院生化原值保留，归入「代谢专区」</text>
 
   <!-- Candidate Field 2: Uric Acid (Amber Decimal Intercept) -->
@@ -228,7 +237,8 @@
   <text x="648" y="654" class="t-h3">来源归属标注（强制区分，本人录入不冒充医生诊断）</text>
   <!-- 3 Explicit Attribution Chips -->
   <rect x="648" y="666" width="186" height="50" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.6"/>
-  <text x="660" y="685" class="t-teal">✓ 医生意见</text>
+  <path d="M660 681 l2.5 2.5 l5 -5.5" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="672" y="685" class="t-teal">医生意见</text>
   <text x="660" y="704" class="t-xs">检验报告第2页 + 录音医嘱</text>
 
   <rect x="846" y="666" width="186" height="50" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
@@ -236,14 +246,18 @@
   <text x="858" y="704" class="t-xs">录音 02:39 居家症状/自测</text>
 
   <rect x="1044" y="666" width="190" height="50" rx="7" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.3" stroke-dasharray="4 2"/>
-  <text x="1056" y="685" class="t-amber">⚙ 模型摘要（待确认）</text>
+  <rect x="1056" y="676" width="9" height="9" rx="1.8" fill="none" stroke="#B45309" stroke-width="1.3"/>
+  <path d="M1059 676 v-2 M1062 676 v-2 M1059 687 v-2 M1062 687 v-2 M1054 679 h2 M1054 682 h2 M1065 679 h2 M1065 682 h2" fill="none" stroke="#B45309" stroke-width="1.2" stroke-linecap="round"/>
+  <text x="1071" y="685" class="t-amber">模型摘要（待确认）</text>
   <text x="1056" y="704" class="t-xs">仅作候选草稿，确认前不发布</text>
 
   <!-- ==================== BOTTOM ACTION BAR ==================== -->
   <rect x="16" y="754" width="1248" height="54" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
   <!-- Left blocking explanation -->
   <rect x="30" y="766" width="176" height="30" rx="15" fill="#FEF2F2" stroke="#FCA5A5"/>
-  <text x="118" y="785" text-anchor="middle" class="t-red">🔒 发布前需解除 3 项拦截</text>
+  <rect x="44" y="780" width="8.5" height="6.5" rx="1.2" fill="none" stroke="#B91C1C" stroke-width="1.3"/>
+  <path d="M46 780 v-2.2 a2.2 2.2 0 0 1 4.5 0 v2.2" fill="none" stroke="#B91C1C" stroke-width="1.3"/>
+  <text x="125" y="785" text-anchor="middle" class="t-red">发布前需解除 3 项拦截</text>
   <text x="218" y="785" class="t-sub">待处理：1 项人名冲突复核 + 2 项 OCR 异常核对勾选</text>
 
   <!-- 3 Required Bottom Buttons -->
@@ -254,5 +268,7 @@
   <text x="1012" y="785" text-anchor="middle" font-size="12.5" font-weight="700" fill="#B91C1C">驳回</text>
 
   <rect x="1072" y="764" width="176" height="34" rx="8" fill="#0F766E" fill-opacity="0.45" stroke="#0F766E" stroke-width="1.5"/>
-  <text x="1160" y="785" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">🔒 确认并发布</text>
+  <rect x="1115" y="779.5" width="9" height="7" rx="1.2" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
+  <path d="M1117 779.5 v-2.5 a2.5 2.5 0 0 1 5 0 v2.5" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
+  <text x="1168" y="785" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">确认并发布</text>
 </svg>

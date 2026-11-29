@@ -56,7 +56,8 @@
 
   <!-- Source Toggle Pills -->
   <rect x="330" y="128" width="166" height="24" rx="12" fill="#0F766E"/>
-  <text x="413" y="144" text-anchor="middle" font-size="10.5" font-weight="600" fill="#FFFFFF">✓ 医院生化（mmol/L）</text>
+  <path d="M342 140 l2.5 2.5 l5 -5.5" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="421" y="144" text-anchor="middle" font-size="10.5" font-weight="600" fill="#FFFFFF">医院生化（mmol/L）</text>
   <rect x="504" y="128" width="150" height="24" rx="12" fill="#F1F5F9" stroke="#CBD5E1"/>
   <text x="579" y="144" text-anchor="middle" class="t-sub" font-size="10.5">家用指尖（mmol/L）</text>
   <rect x="662" y="128" width="164" height="24" rx="12" fill="#F1F5F9" stroke="#CBD5E1"/>
@@ -127,7 +128,8 @@
   <rect x="32" y="390" width="5" height="122" rx="2" fill="#0F766E"/>
   <text x="48" y="412" class="t-h3">2026-10-18 内科门诊复诊（血糖与血尿酸评估）</text>
   <rect x="614" y="397" width="84" height="20" rx="10" fill="#F0FDFA" stroke="#99F6E4"/>
-  <text x="656" y="411" text-anchor="middle" class="t-teal" font-size="10">✓ 已确认</text>
+  <path d="M625 407 l2.2 2.2 l4.5 -5" fill="none" stroke="#0F766E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="662" y="411" text-anchor="middle" class="t-teal" font-size="10">已确认</text>
   <rect x="706" y="397" width="108" height="20" rx="10" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="760" y="411" text-anchor="middle" class="t-sub" font-size="10">来源：医生意见</text>
 
@@ -141,9 +143,12 @@
 
   <!-- Source Jump Buttons -->
   <rect x="48" y="476" width="154" height="28" rx="6" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.3"/>
-  <text x="125" y="494" text-anchor="middle" class="t-teal">📄 跳至报告第2页</text>
+  <path d="M64 484 h6 l3 3 v9 h-9 z M70 484 v3 h3" fill="none" stroke="#0F766E" stroke-width="1.4" stroke-linejoin="round"/>
+  <text x="132" y="494" text-anchor="middle" class="t-teal">跳至报告第2页</text>
   <rect x="212" y="476" width="184" height="28" rx="6" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.3"/>
-  <text x="304" y="494" text-anchor="middle" class="t-teal">🎙 听录音 02:14–02:48</text>
+  <rect x="229" y="483" width="5" height="8" rx="2.5" fill="none" stroke="#0F766E" stroke-width="1.4"/>
+  <path d="M227 489 a4.5 4.5 0 0 0 9 0 M231.5 493.5 v2.5 M229 496 h5" fill="none" stroke="#0F766E" stroke-width="1.3" stroke-linecap="round"/>
+  <text x="312" y="494" text-anchor="middle" class="t-teal">听录音 02:14–02:48</text>
   <rect x="406" y="476" width="126" height="28" rx="6" fill="#F1F5F9" stroke="#CBD5E1"/>
   <text x="469" y="494" text-anchor="middle" class="t-sub">查看修订历史 v2</text>
 
@@ -158,7 +163,8 @@
   <text x="242" y="569" class="t-xs" fill="#0F172A"><tspan font-weight="700">检测日：</tspan>2026-10-15 08:10 (+08:00)</text>
   <text x="488" y="569" class="t-xs" fill="#0F172A"><tspan font-weight="700">资料整理日：</tspan>2026-10-16 09:12（林明远）</text>
   <rect x="48" y="582" width="194" height="24" rx="6" fill="#F0FDFA" stroke="#99F6E4"/>
-  <text x="145" y="598" text-anchor="middle" class="t-teal" font-size="10.5">📄 跳至报告第2页（高亮区域）</text>
+  <path d="M58 588 h5.5 l2.5 2.5 v8.5 h-8 z M63.5 588 v2.5 h2.5" fill="none" stroke="#0F766E" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="152" y="598" text-anchor="middle" class="t-teal" font-size="10.5">跳至报告第2页（高亮区域）</text>
   <text x="256" y="598" class="t-xs">原件版本 v1 · 结构化修正保留前版 Revision</text>
 
   <!-- Card 3: ONLY Care Items Linked to This Issue -->
@@ -171,7 +177,8 @@
   <rect x="32" y="678" width="388" height="114" rx="8" fill="#F0FDFA" stroke="#99F6E4"/>
   <text x="46" y="698" class="t-h3">1. 低嘌呤与控糖饮食忌口</text>
   <rect x="292" y="683" width="116" height="20" rx="10" fill="#FFFFFF" stroke="#0F766E"/>
-  <text x="350" y="697" text-anchor="middle" class="t-teal" font-size="10">✓ 有医生依据医嘱</text>
+  <path d="M302 693 l2.2 2.2 l4.5 -5" fill="none" stroke="#0F766E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="357" y="697" text-anchor="middle" class="t-teal" font-size="10">有医生依据医嘱</text>
   <text x="46" y="720" class="t-sub">限制动物内脏、浓肉汤与含糖饮料，每日饮水 ≥ 2000 ml</text>
   <text x="46" y="740" class="t-xs">依据：2026-10-18 内科门诊医嘱（录音 02:14–02:48）</text>
   <text x="46" y="774" class="t-teal">在日常照护中查看 ›</text>
@@ -205,10 +212,13 @@
   <text x="880" y="302" class="t-h3">二、记录依据</text>
   <text x="1236" y="302" text-anchor="end" class="t-teal" font-size="10.5">2 份原件可溯</text>
   <rect x="880" y="312" width="356" height="30" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="890" y="331" class="t-sub">📄 生化检验报告.pdf · 第2页（2026-10-15）</text>
+  <path d="M891 321 h5.5 l2.5 2.5 v8.5 h-8 z M896.5 321 v2.5 h2.5" fill="none" stroke="#475569" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="905" y="331" class="t-sub">生化检验报告.pdf · 第2页（2026-10-15）</text>
   <text x="1226" y="331" text-anchor="end" class="t-teal">跳原页 ›</text>
   <rect x="880" y="348" width="356" height="30" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
-  <text x="890" y="367" class="t-sub">🎙 内科复诊录音 · 02:14–02:48（2026-10-18）</text>
+  <rect x="892.5" y="356" width="4.5" height="7.5" rx="2.2" fill="none" stroke="#475569" stroke-width="1.3"/>
+  <path d="M890.5 361.5 a4.2 4.2 0 0 0 8.5 0 M894.75 365.7 v2.3 M892.5 368 h4.5" fill="none" stroke="#475569" stroke-width="1.2" stroke-linecap="round"/>
+  <text x="905" y="367" class="t-sub">内科复诊录音 · 02:14–02:48（2026-10-18）</text>
   <text x="1226" y="367" text-anchor="end" class="t-teal">听原声 ›</text>
   <text x="880" y="391" class="t-xs">均保留原件定位与修改前版，本人录入不冒充医生诊断</text>
 
@@ -228,7 +238,8 @@
   <!-- Follow-up 1: Doctor Explicit -->
   <rect x="880" y="572" width="356" height="64" rx="7" fill="#F0FDFA" stroke="#99F6E4"/>
   <rect x="888" y="580" width="90" height="18" rx="9" fill="#0F766E"/>
-  <text x="933" y="593" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">✓ 医生明确意见</text>
+  <path d="M895 589 l2 2 l4 -4.5" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="939" y="593" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">医生明确意见</text>
   <rect x="1174" y="580" width="54" height="18" rx="9" fill="#FFFFFF" stroke="#0F766E"/>
   <text x="1201" y="593" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0F766E">待到期</text>
   <text x="890" y="614" class="t-body" font-weight="700">2026-11-18 · 复查空腹血糖 + 血尿酸</text>
@@ -237,7 +248,8 @@
   <!-- Follow-up 2: User Set -->
   <rect x="880" y="644" width="356" height="60" rx="7" fill="#F8FAFC" stroke="#CBD5E1"/>
   <rect x="888" y="652" width="70" height="18" rx="9" fill="#475569"/>
-  <text x="923" y="665" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">✎ 本人设置</text>
+  <path d="M895 664 l1 -3 l5 -5 l2 2 l-5 5 z" fill="none" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+  <text x="930" y="665" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">本人设置</text>
   <rect x="1174" y="652" width="54" height="18" rx="9" fill="#FFFFFF" stroke="#64748B"/>
   <text x="1201" y="665" text-anchor="middle" font-size="9.5" fill="#475569">计划中</text>
   <text x="890" y="685" class="t-body" font-weight="700">2026-11-01 · 居家阶段自测与体重复盘</text>

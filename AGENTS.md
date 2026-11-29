@@ -7,7 +7,7 @@
 > - 前端 Web 工程规范：[clients/web/AGENTS.md](clients/web/AGENTS.md)
 >
 > **核心基线文档**：
-> - M0 活需求基线：[docs/requirements.md](docs/requirements.md)
+> - 活需求与架构基线（含 ADR-01–ADR-11）：[docs/requirements.md](docs/requirements.md)
 > - OpenAPI 3.1.0 契约：[docs/api/openapi.yaml](docs/api/openapi.yaml)
 > - 低保真交互与原型流程：[docs/ui-flows.md](docs/ui-flows.md)
 > - M1 验收测试清单：[docs/m1-test-checklist.md](docs/m1-test-checklist.md)
@@ -19,8 +19,8 @@
 ## 1. 架构铁律：单一权威数据源
 
 1. **单一权威 Go + SQLite 服务**：整个系统只在权威主机（生产目标为家庭 Linux 服务器 / NAS，开发阶段在 Windows 本地运行）上部署一套 Go 服务（`server/cmd/healthd`），使用本地持久化 SQLite 数据库与受保护的私有附件目录存储照片、PDF 与音频。
-2. **禁止多权威库与网盘同步数据库**：所有客户端（Web、未来 Tauri 桌面、移动 App、小程序）统一通过版本化 HTTP API 与 `healthd` 通信；严禁通过网盘同步活动 SQLite 数据库，严禁在桌面或移动端另起第二套权威健康库。
-3. **无外网网关混部**：远程访问必须经受控 HTTPS 入口或私有隧道（如 Tailscale），健康库严禁挂载至公网博客或公开内容网关。
+2. **禁止多权威库与网盘同步数据库**：所有客户端（桌面 Web、Android 移动 H5/PWA、未来 M3 Tauri 桌面端与 Android 原生 App）统一通过版本化 HTTP API 与 `healthd` 通信；严禁通过网盘同步活动 SQLite 数据库，严禁在桌面或移动端另起第二套权威健康库。
+3. **无外网网关混部与拒绝第三方托管薄端（ADR-09）**：远程访问必须经受控 HTTPS 入口或私有隧道（如 Tailscale），健康库严禁挂载至公网博客或公开内容网关；明确放弃微信小程序（规避第三方审核与宿主托管导致的健康隐私外泄风险），移动端薄入口统一采用自托管 Android 移动 H5/PWA（`clients/web/`）+ M3 Android 原生 App（`clients/mobile/`）。
 4. **OwnCore 当前未就绪的显式隔离**：M0/M1 使用独立本地认证与显式 `Grant` 授权表，服务端预留 `AuthProvider` 与 `ComputeAdapter` 抽象接口。任何代码与文档不得假定 OwnCore 身份或算力服务已上线。
 
 ---
@@ -76,6 +76,12 @@
    - 关闭所有 AI/模型能力时，录入、查阅、趋势、提醒、导出必须 100% 正常工作。
    - 客户端断网时必须显式提示「未上传」，严禁冒充已保存。
    - 遇到急症或危险体征仅提示及时就医，绝不以 Agent 或推送通知替代医护人员。
+7. **顶级生产力视觉美学与严格零 Emoji 铁律（ADR-10）**：
+   - 桌面端与移动端 UI（含全部线框图）必须遵循 **Linear / Notion / Apple Health** 级精炼设计：默认 Apple/Notion 清晰浅色主题，支持一键切换 Linear 精炼暗色主题并持久化；采用 1px 发丝边框（hairline borders）与克制留白；所有医学数值、剂量、日期与计数强制使用等宽数字（`tabular-nums`）；使用 1.5px 描边单色矢量图标（Lucide / SVG）搭配明确中文文本。
+   - **严格零 Emoji（Strict Zero Emojis）**：前端 UI、渲染文本、SVG 图标与全部线框图中严禁出现任何 Emoji 或杂项符号/装饰符号（正则 `[\U0001F300-\U0001FAFF\u2600-\u27BF]` 命中数必须严格为 0）。
+8. **移动端身体基础状况与用药影响指标曲线（ADR-11）**：
+   - Android 移动 H5/PWA（`clients/web/`）与未来 M3 Android 原生 App（`clients/mobile/`）均在「概况」视图展示**身体基础状况四态卡 + 指标趋势曲线叠加用药计划/服药打卡标记**，帮助用户直观观察用药前后指标变化的时间关联。
+   - 曲线必须严格按 `(metric_code, unit_raw, source_device)` 分轨（绝不混画 `mmol/L` 与 `mg/dL`），显式声明仅作时间关联参考、**绝不自动建议调整剂量**，并坚守 `unknown` 不等于漏服的语义红线。
 
 ---
 
@@ -84,13 +90,13 @@
 | 目录 / 文件 | 当前状态与职责 | 禁止事项 |
 |---|---|---|
 | `docs/baseline/` | 原始 v0.2 交接基线归档 | **只读归档，禁止覆盖或修改** |
-| `docs/` | M0 活规格、OpenAPI、交互原型、验收清单与进度日志 | 禁止将未实测接口标为“已联调” |
-| `server/` | Go 1.26 (`owncore.health/server`)，纯 Go SQLite (`CGO_ENABLED=0`) | 禁止引入 CGO 依赖；禁止在 M0 越界写 M1 业务 |
-| `clients/web/` | React 19 + TS + Vite + Tailwind v4 (`@owncore-health/web`) | 禁止内嵌模型密钥；禁止用缩小桌面端充当手机采集页 |
+| `docs/` | 活需求规格、OpenAPI 3.1.0、交互原型（含 6 张零 Emoji SVG）、验收清单与进度日志 | 禁止将未实测接口标为“已联调” |
+| `server/` | Go 1.26 (`owncore.health/server`)，纯 Go SQLite (`CGO_ENABLED=0`) | 禁止引入 CGO 依赖；禁止日志输出 PHI 或明文密钥 |
+| `clients/web/` | React 19 + TS + Vite + Tailwind v4 (`@owncore-health/web`)，覆盖桌面 Web 与 Android 移动 H5/PWA | 禁止内嵌模型密钥；禁止用缩小桌面端充当手机采集页；严禁出现 Emoji |
 | `tests/` | 合成测试数据（`fixtures/synthetic/`）与 E2E 蓝图 | 严禁放入任何真实医疗文档或个人隐私 |
-| `clients/desktop/`、`clients/mobile/`、`clients/miniprogram/` | M3 阶段端侧能力规划占位（当前仅保留边界 README） | **M0/M1/M2 阶段禁止提前编写 M3 客户端工程代码** |
+| `clients/desktop/`、`clients/mobile/` | M3 阶段端侧能力规划占位（当前仅保留边界 README；微信小程序已按 ADR-09 永久放弃并移除） | **M0/M1/M2 阶段禁止提前编写 M3 客户端工程代码** |
 
-- **未实测不宣称**：凡未在真机/真实服务跑通的能力（OwnCore 身份与算力、Android 原生后台通知、蓝牙/厂商健康接口、微信小程序订阅消息与审核上线），统一标注为 `external-unready` 或“未联调”，严禁以模拟回调充当连通证明。
+- **未实测不宣称**：凡未在真机/真实服务跑通的能力（OwnCore 身份与算力、Android 原生后台通知、蓝牙/厂商健康接口），统一标注为 `external-unready` 或“未联调”，严禁以模拟回调充当连通证明。
 
 ---
 
@@ -98,7 +104,7 @@
 
 1. **分支与提交规范**：
    - 默认主分支为 `main`。
-   - 所有提交必须遵循 **Conventional Commits**（例如：`feat(m0): initialize baseline specs and scaffolds`、`docs(api): align openapi 3.1 schema`、`fix(auth): enforce per-person grant check`）。
+   - 所有提交必须遵循 **Conventional Commits**（例如：`feat(m1): implement local auth and person grants`、`docs(api): align openapi 3.1 schema`、`fix(auth): enforce per-person grant check`）。
    - 文档、注释与界面文案以**中文为主、关键技术术语保留英文**（如 `Person`、`Grant`、`SourceRef`、`Idempotency-Key`）。
 2. **本地开发环境约束**：
    - 后端 Go 命令在 Windows 下固定使用 `CGO_ENABLED=0`（无需 GCC/Clang）；PowerShell 5.1 中使用 `;` 分隔命令。
@@ -106,4 +112,4 @@
 3. **按验收门禁放行（不按页面数量报完成）**：
    - 每阶段完成后必须在 [docs/progress.md](docs/progress.md) 如实记录：运行命令、实际输出、失败原因、验证环境、可复跑演示路径与下阶段范围。
    - **禁止用截图证明权限有效**；权限隔离、跨人拒绝、备份恢复必须有可复跑的自动化测试或明确 HTTP 状态码与校验结果支撑。
-   - M0 完成后必须经用户评审确认首个纵向切片，方可进入 M1 编码。
+   - 每阶段放行前必须完成自动化校验并经用户评审确认，严禁跳过安全与空目录恢复演练直接上线真实病历。

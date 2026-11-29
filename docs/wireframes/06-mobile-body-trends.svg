@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 860" width="420" height="860" role="img" aria-label="OwnCore.Health Android 移动 H5 概况与用药影响指标曲线线框图">
+  <defs>
+    <style>
+      text { font-family: "Inter", "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .t-h1 { font-size: 15px; font-weight: 700; fill: #111318; }
+      .t-h2 { font-size: 13px; font-weight: 700; fill: #111318; }
+      .t-body { font-size: 11.5px; font-weight: 500; fill: #111318; }
+      .t-sub { font-size: 10.5px; fill: #5E6673; }
+      .t-xs { font-size: 9.5px; fill: #667085; }
+      .t-num { font-variant-numeric: tabular-nums; }
+      .t-teal { font-size: 10.5px; font-weight: 600; fill: #0F766E; }
+      .t-amber { font-size: 10.5px; font-weight: 600; fill: #B45309; }
+      .t-red { font-size: 10.5px; font-weight: 600; fill: #BE123C; }
+      .t-muted { font-size: 10.5px; font-weight: 600; fill: #667085; }
+    </style>
+    <linearGradient id="curveArea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F766E" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0F766E" stop-opacity="0.01"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="0" y="0" width="420" height="860" fill="#E6E9EF"/>
+
+  <!-- Android Phone Frame (Apple/Notion crisp light surface) -->
+  <rect x="12" y="10" width="396" height="840" rx="28" fill="#FBFBFD" stroke="#CBD2DC" stroke-width="1.5"/>
+  <!-- Top Speaker Pill -->
+  <rect x="176" y="18" width="68" height="4.5" rx="2.25" fill="#D5DBE4"/>
+
+  <!-- Android Status Bar -->
+  <text x="28" y="38" class="t-xs t-num" font-weight="600" fill="#111318">09:42</text>
+  <text x="132" y="38" class="t-xs" fill="#5E6673">OwnCore.Health · 移动 H5 / PWA</text>
+  <!-- Signal / Battery crisp geometric icons -->
+  <rect x="334" y="32" width="2.8" height="5.5" rx="0.8" fill="#5E6673"/>
+  <rect x="339" y="30" width="2.8" height="7.5" rx="0.8" fill="#5E6673"/>
+  <rect x="344" y="28" width="2.8" height="9.5" rx="0.8" fill="#5E6673"/>
+  <rect x="354" y="29" width="19" height="8.5" rx="2" fill="none" stroke="#5E6673" stroke-width="1.2"/>
+  <rect x="356" y="31" width="12.5" height="4.5" rx="1" fill="#0F766E"/>
+  <rect x="374" y="31.5" width="1.8" height="3.5" rx="0.5" fill="#5E6673"/>
+  <line x1="20" y1="45" x2="400" y2="45" stroke="#E4E6EB" stroke-width="1"/>
+
+  <!-- 1. Top Compact Person Selector + Theme Toggle -->
+  <g id="top-person-bar">
+    <rect x="22" y="53" width="376" height="52" rx="11" fill="#FFFFFF" stroke="#E4E6EB" stroke-width="1"/>
+    <circle cx="44" cy="79" r="14" fill="#0F766E"/>
+    <text x="44" y="83.5" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF">林</text>
+    <text x="66" y="74" class="t-h1">林明远 · 本人</text>
+    <text x="66" y="92" class="t-xs t-num">更新至 2026-10-18 · 角色 owner</text>
+    <!-- Switch Person Pill -->
+    <rect x="268" y="65" width="76" height="28" rx="7" fill="#FBFBFD" stroke="#E4E6EB" stroke-width="1"/>
+    <path d="M276 76 h8 l-2.5 -2.5 M284 82 h-8 l2.5 2.5" fill="none" stroke="#0F766E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="290" y="83" class="t-teal" font-size="10">切换档案</text>
+    <!-- Light / Dark Theme Toggle (Linear dark mode toggle) -->
+    <rect x="352" y="65" width="36" height="28" rx="7" fill="#FBFBFD" stroke="#E4E6EB" stroke-width="1"/>
+    <path d="M373 74.5 a5.5 5.5 0 1 0 3.5 9.2 a4.5 4.5 0 0 1 -3.5 -9.2 z" fill="none" stroke="#5E6673" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 2. Body Basics Compact 4-State Grid -->
+  <g id="body-basics-grid">
+    <text x="24" y="123" class="t-h2">身体基础状况</text>
+    <text x="396" y="123" text-anchor="end" class="t-xs">图标 + 文字双通道 · 缺失不标绿灯</text>
+
+    <!-- Card 1: Metabolic (Report Abnormal) -->
+    <rect x="22" y="131" width="184" height="68" rx="10" fill="#FFFFFF" stroke="#E4E6EB" stroke-width="1"/>
+    <rect x="22" y="131" width="3.5" height="68" rx="1.75" fill="#BE123C"/>
+    <text x="34" y="149" class="t-body" font-weight="700">代谢专区</text>
+    <rect x="104" y="137" width="94" height="19" rx="9.5" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+    <polygon points="115,142.5 119.5,150.5 110.5,150.5" fill="none" stroke="#BE123C" stroke-width="1.3" stroke-linejoin="round"/>
+    <text x="158" y="150" text-anchor="middle" class="t-red" font-size="9.5">报告标注异常</text>
+    <text x="34" y="168" class="t-xs t-num" fill="#111318">空腹血糖 6.0 · 尿酸 408</text>
+    <text x="34" y="185" class="t-xs">全身代谢独立专区 · 10-18</text>
+
+    <!-- Card 2: Thyroid (Follow-up Needed) -->
+    <rect x="214" y="131" width="184" height="68" rx="10" fill="#FFFFFF" stroke="#E4E6EB" stroke-width="1"/>
+    <rect x="214" y="131" width="3.5" height="68" rx="1.75" fill="#B45309"/>
+    <text x="226" y="149" class="t-body" font-weight="700">甲状腺</text>
+    <rect x="314" y="137" width="76" height="19" rx="9.5" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+    <circle cx="326" cy="146.5" r="4.2" fill="none" stroke="#B45309" stroke-width="1.3"/>
+    <path d="M326 144.2 v2.5 l1.8 1" fill="none" stroke="#B45309" stroke-width="1.2" stroke-linecap="round"/>
+    <text x="359" y="150" text-anchor="middle" class="t-amber" font-size="9.5">需复查</text>
+    <text x="226" y="168" class="t-xs t-num" fill="#111318">结节超声 · 10-25 到期</text>
+    <text x="226" y="185" class="t-xs">来源：医生明确意见</text>
+
+    <!-- Card 3: Cardiovascular (Has Records) -->
+    <rect x="22" y="207" width="184" height="60" rx="10" fill="#FFFFFF" stroke="#E4E6EB" stroke-width="1"/>
+    <text x="34" y="225" class="t-body" font-weight="700">心血管</text>
+    <rect x="112" y="213" width="86" height="19" rx="9.5" fill="#F0FDFA" stroke="#CCFBF1" stroke-width="1"/>
+    <circle cx="123" cy="222.5" r="3.2" fill="#0F766E"/>
+    <text x="160" y="226" text-anchor="middle" class="t-teal" font-size="9.5">有关联记录</text>
+    <text x="34" y="244" class="t-xs t-num" fill="#5E6673">血压 128/82 · 心率 72</text>
+    <text x="34" y="257" class="t-xs">最近复诊 2026-10-18</text>
+
+    <!-- Card 4: Respiratory (No Data - STRICT neutral gray, NEVER green!) -->
+    <rect x="214" y="207" width="184" height="60" rx="10" fill="#F7F8FA" stroke="#E4E6EB" stroke-width="1"/>
+    <text x="226" y="225" class="t-body" fill="#5E6673">呼吸系统</text>
+    <rect x="314" y="213" width="76" height="19" rx="9.5" fill="#F2F4F7" stroke="#D0D5DD" stroke-width="1"/>
+    <line x1="322" y1="222.5" x2="329" y2="222.5" stroke="#667085" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="359" y="226" text-anchor="middle" class="t-muted" font-size="9.5">暂无资料</text>
+    <text x="226" y="244" class="t-xs">无已确认记录</text>
+    <text x="226" y="257" class="t-xs">中性灰展示 · 绝不标绿灯</text>
+  </g>
+
+  <!-- 3. Indicator Trend Curve + Medication Impact Overlay -->
+  <g id="trend-med-chart">
+    <rect x="22" y="278" width="376" height="476" rx="12" fill="#FFFFFF" stroke="#E4E6EB" stroke-width="1"/>
+
+    <!-- Card Header -->
+    <text x="34" y="300" class="t-h2">指标趋势与用药影响曲线</text>
+    <text x="386" y="300" text-anchor="end" class="t-xs">按单位与设备分轨</text>
+
+    <!-- Unit / Source Segmented Selector (NEVER mixes mmol/L and mg/dL!) -->
+    <rect x="34" y="310" width="352" height="30" rx="8" fill="#F2F4F7" stroke="#E4E6EB" stroke-width="1"/>
+    <!-- Active Tab: Fingerstick mmol/L -->
+    <rect x="37" y="313" width="136" height="24" rx="6" fill="#111318"/>
+    <text x="105" y="328.5" text-anchor="middle" font-size="10" font-weight="600" fill="#FFFFFF">指尖空腹血糖 mmol/L</text>
+    <!-- Separate Tab: CGM mg/dL -->
+    <text x="226" y="328.5" text-anchor="middle" font-size="10" font-weight="500" fill="#5E6673">CGM mg/dL</text>
+    <line x1="274" y1="317" x2="274" y2="333" stroke="#D0D5DD" stroke-width="1"/>
+    <!-- Separate Tab: Uric Acid umol/L -->
+    <text x="330" y="328.5" text-anchor="middle" font-size="10" font-weight="500" fill="#5E6673">血尿酸 μmol/L</text>
+
+    <!-- Selected Series Meta Strip -->
+    <text x="34" y="357" class="t-xs" fill="#5E6673">序列键：glucose | mmol/L | 家用指尖血糖仪</text>
+    <text x="386" y="357" text-anchor="end" class="t-xs t-num" fill="#0F766E">近 6 次空腹</text>
+
+    <!-- SVG Trend Plot Area -->
+    <rect x="34" y="366" width="352" height="222" rx="8" fill="#FBFBFD" stroke="#E4E6EB" stroke-width="1"/>
+
+    <!-- Reference Range Shaded Band (3.9 - 6.1 mmol/L) -->
+    <rect x="64" y="470" width="310" height="72" fill="#0F766E" fill-opacity="0.06"/>
+    <line x1="64" y1="470" x2="374" y2="470" stroke="#0F766E" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.5"/>
+    <text x="370" y="466" text-anchor="end" font-size="8.5" fill="#0F766E" class="t-num">参考上限 6.1</text>
+
+    <!-- Subtle Horizontal Hairline Gridlines & Tabular Y-Axis Labels -->
+    <line x1="64" y1="398" x2="374" y2="398" stroke="#ECEEF2" stroke-width="1"/>
+    <text x="58" y="401" text-anchor="end" class="t-xs t-num">8.0</text>
+    <line x1="64" y1="436" x2="374" y2="436" stroke="#ECEEF2" stroke-width="1"/>
+    <text x="58" y="439" text-anchor="end" class="t-xs t-num">7.0</text>
+    <text x="58" y="473" text-anchor="end" class="t-xs t-num" fill="#0F766E">6.1</text>
+    <line x1="64" y1="510" x2="374" y2="510" stroke="#ECEEF2" stroke-width="1"/>
+    <text x="58" y="513" text-anchor="end" class="t-xs t-num">5.0</text>
+    <line x1="64" y1="544" x2="374" y2="544" stroke="#D5DBE4" stroke-width="1"/>
+    <text x="58" y="547" text-anchor="end" class="t-xs t-num">4.0</text>
+
+    <!-- Vertical Medication Start Marker Line (plan_started) -->
+    <line x1="168" y1="392" x2="168" y2="574" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="4 3"/>
+    <!-- Medication Start Badge -->
+    <rect x="92" y="372" width="192" height="20" rx="5" fill="#F0FDFA" stroke="#0F766E" stroke-width="1"/>
+    <rect x="99" y="379" width="9" height="5.5" rx="2.75" fill="none" stroke="#0F766E" stroke-width="1.2"/>
+    <line x1="103.5" y1="379" x2="103.5" y2="384.5" stroke="#0F766E" stroke-width="1.1"/>
+    <text x="113" y="385.5" font-size="9.5" font-weight="600" fill="#0F766E">起用 二甲双胍缓释片 500mg</text>
+
+    <!-- Gradient Area Fill Under Curve -->
+    <path d="M84,413 L138,422 L192,438 L246,454 L300,466 L354,474 L354,544 L84,544 Z" fill="url(#curveArea)"/>
+
+    <!-- Smooth Crisp Trend Line -->
+    <polyline points="84,413 138,422 192,438 246,454 300,466 354,474" fill="none" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Data Points (Tabular Values; Abnormal Ring vs In-Range Dot) -->
+    <!-- P1: 7.6 (09-12, before med) -->
+    <circle cx="84" cy="413" r="4.5" fill="#FFFFFF" stroke="#BE123C" stroke-width="2"/>
+    <text x="84" y="405" text-anchor="middle" font-size="9.5" font-weight="600" fill="#BE123C" class="t-num">7.6</text>
+
+    <!-- P2: 7.4 (09-18) -->
+    <circle cx="138" cy="422" r="4.5" fill="#FFFFFF" stroke="#BE123C" stroke-width="2"/>
+    <text x="138" y="414" text-anchor="middle" font-size="9.5" font-weight="600" fill="#BE123C" class="t-num">7.4</text>
+
+    <!-- P3: 6.9 (09-26, after med) -->
+    <circle cx="192" cy="438" r="4.5" fill="#FFFFFF" stroke="#B45309" stroke-width="2"/>
+    <text x="192" y="430" text-anchor="middle" font-size="9.5" font-weight="600" fill="#B45309" class="t-num">6.9</text>
+
+    <!-- P4: 6.5 (10-03) -->
+    <circle cx="246" cy="454" r="4.5" fill="#FFFFFF" stroke="#B45309" stroke-width="2"/>
+    <text x="246" y="446" text-anchor="middle" font-size="9.5" font-weight="600" fill="#B45309" class="t-num">6.5</text>
+
+    <!-- P5: 6.2 (10-10) -->
+    <circle cx="300" cy="466" r="4.5" fill="#FFFFFF" stroke="#B45309" stroke-width="2"/>
+    <text x="300" y="458" text-anchor="middle" font-size="9.5" font-weight="600" fill="#B45309" class="t-num">6.2</text>
+
+    <!-- P6: 6.0 (10-18, selected latest) -->
+    <circle cx="354" cy="474" r="8" fill="#0F766E" fill-opacity="0.14"/>
+    <circle cx="354" cy="474" r="4.5" fill="#0F766E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="354" y="463" text-anchor="middle" font-size="10" font-weight="700" fill="#0F766E" class="t-num">6.0</text>
+
+    <!-- X-Axis Date Labels -->
+    <text x="84" y="558" text-anchor="middle" class="t-xs t-num">09-12</text>
+    <text x="138" y="558" text-anchor="middle" class="t-xs t-num">09-18</text>
+    <text x="192" y="558" text-anchor="middle" class="t-xs t-num">09-26</text>
+    <text x="246" y="558" text-anchor="middle" class="t-xs t-num">10-03</text>
+    <text x="300" y="558" text-anchor="middle" class="t-xs t-num">10-10</text>
+    <text x="354" y="558" text-anchor="middle" class="t-xs t-num" font-weight="700" fill="#111318">10-18</text>
+
+    <!-- Compact Dose Event Adherence Track along shared X-axis -->
+    <line x1="64" y1="566" x2="374" y2="566" stroke="#ECEEF2" stroke-width="1"/>
+    <text x="58" y="578" text-anchor="end" font-size="8.5" fill="#667085">打卡</text>
+    <!-- Dose Event Ticks after 09-20 plan start -->
+    <!-- Taken (solid teal circles) -->
+    <circle cx="178" cy="575" r="3.2" fill="#0F766E"/>
+    <circle cx="198" cy="575" r="3.2" fill="#0F766E"/>
+    <circle cx="218" cy="575" r="3.2" fill="#0F766E"/>
+    <!-- Backfilled (hollow teal ring) -->
+    <circle cx="238" cy="575" r="3.2" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.5"/>
+    <!-- Taken -->
+    <circle cx="258" cy="575" r="3.2" fill="#0F766E"/>
+    <!-- Skipped (amber square) -->
+    <rect x="275" y="572" width="6" height="6" rx="1.2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.4"/>
+    <!-- Taken -->
+    <circle cx="298" cy="575" r="3.2" fill="#0F766E"/>
+    <circle cx="318" cy="575" r="3.2" fill="#0F766E"/>
+    <!-- Unknown (neutral gray dash - NOT missed!) -->
+    <line x1="334" y1="575" x2="342" y2="575" stroke="#667085" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- Taken -->
+    <circle cx="354" cy="575" r="3.2" fill="#0F766E"/>
+
+    <!-- Dose Marker Legend Row -->
+    <circle cx="44" cy="602" r="3.2" fill="#0F766E"/>
+    <text x="52" y="605" class="t-xs">已用</text>
+    <circle cx="96" cy="602" r="3.2" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.5"/>
+    <text x="104" y="605" class="t-xs">补记</text>
+    <rect x="145" y="599" width="6" height="6" rx="1.2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.4"/>
+    <text x="156" y="605" class="t-xs">跳过（不建议补服）</text>
+    <line x1="268" y1="602" x2="276" y2="602" stroke="#667085" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="281" y="605" class="t-xs">未知（未打卡≠漏服）</text>
+
+    <!-- Interactive Selected Point Inspector Card -->
+    <rect x="34" y="616" width="352" height="58" rx="8" fill="#FBFBFD" stroke="#E4E6EB" stroke-width="1"/>
+    <text x="46" y="634" class="t-body t-num" font-weight="700">2026-10-18 07:20 (+08:00) · 6.0 mmol/L</text>
+    <rect x="318" y="622" width="58" height="18" rx="9" fill="#F0FDFA" stroke="#CCFBF1" stroke-width="1"/>
+    <text x="347" y="634" text-anchor="middle" class="t-teal" font-size="9">参考内</text>
+    <text x="46" y="650" class="t-xs">场景：空腹 · 设备：家用指尖血糖仪（原值保留）</text>
+    <text x="46" y="664" class="t-xs" fill="#0F766E">同期用药：二甲双胍缓释片 500mg（09-20 起用，在用中）</text>
+
+    <!-- Non-Auto-Adjust Clinical Safety Disclaimer -->
+    <rect x="34" y="684" width="352" height="58" rx="8" fill="#F2F4F7" stroke="#E4E6EB" stroke-width="1"/>
+    <circle cx="49" cy="703" r="6" fill="none" stroke="#5E6673" stroke-width="1.4"/>
+    <line x1="49" y1="700" x2="49" y2="700.5" stroke="#5E6673" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="49" y1="703" x2="49" y2="706.5" stroke="#5E6673" stroke-width="1.4" stroke-linecap="round"/>
+    <text x="62" y="704" class="t-sub" font-weight="600" fill="#111318">医疗安全说明（仅展示历史时间关联）</text>
+    <text x="62" y="719" class="t-xs">不同单位与设备严格分轨（不混画 mmol/L 与 mg/dL）；</text>
+    <text x="62" y="732" class="t-xs">绝不自动建议调整药量或补服，停药仅终止未来并保留历史。</text>
+  </g>
+
+  <!-- 4. Bottom 4-Tab Mobile H5 Navigation Bar (速记 / 概况 [Active] / 记录 / 复查) -->
+  <g id="bottom-nav">
+    <rect x="14" y="772" width="392" height="66" fill="#FFFFFF"/>
+    <line x1="14" y1="772" x2="406" y2="772" stroke="#E4E6EB" stroke-width="1"/>
+
+    <!-- Tab 1: 速记 -->
+    <circle cx="70" cy="795" r="6" fill="none" stroke="#667085" stroke-width="1.5"/>
+    <path d="M70 792 v6 M67 795 h6" fill="none" stroke="#667085" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="70" y="817" text-anchor="middle" class="t-sub">速记</text>
+
+    <!-- Tab 2 Active: 概况 -->
+    <rect x="122" y="780" width="84" height="46" rx="8" fill="#F0FDFA"/>
+    <polyline points="156,799 161,794 165,796.5 171,789" fill="none" stroke="#0F766E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="171" cy="789" r="1.8" fill="#0F766E"/>
+    <text x="164" y="817" text-anchor="middle" class="t-teal">概况</text>
+
+    <!-- Tab 3: 记录 -->
+    <line x1="250" y1="792" x2="264" y2="792" stroke="#667085" stroke-width="1.5" stroke-linecap="round"/>
+    <line x1="250" y1="798" x2="264" y2="798" stroke="#667085" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="257" y="817" text-anchor="middle" class="t-sub">记录</text>
+
+    <!-- Tab 4: 复查 -->
+    <circle cx="350" cy="795" r="5.5" fill="none" stroke="#667085" stroke-width="1.5"/>
+    <path d="M350 792.2 v3 l2.2 1.3" fill="none" stroke="#667085" stroke-width="1.4" stroke-linecap="round"/>
+    <text x="350" y="817" text-anchor="middle" class="t-sub">复查</text>
+
+    <!-- Bottom Gesture Bar -->
+    <rect x="160" y="836" width="100" height="3.5" rx="1.75" fill="#CBD2DC"/>
+  </g>
+</svg>

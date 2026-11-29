@@ -40,7 +40,7 @@
 | 编号 | 检查项 | 操作步骤 / 运行命令 | 通过标准 | 状态 |
 |---|---|---|---|---|
 | M1-01 | `healthd` 无 CGO 启动与迁移 | 设置 `HEALTHD_DATA_DIR=./tmp-m1-test-data` 后运行 `go run ./cmd/healthd` | 启动无报错，自动创建 SQLite 并应用 `goose` 迁移；日志确认 `PRAGMA foreign_keys = ON` 与 `WAL` | [ ] |
-| M1-02 | `/healthz` 与 `/v1/meta` 校验 | `Invoke-RestMethod http://127.0.0.1:8080/healthz`<br>`Invoke-RestMethod http://127.0.0.1:8080/v1/meta` | `/healthz` 返回 `status: "ok", db: "ok"`；`/v1/meta` 返回 `auth_mode: "local"`, `compute_enabled: false`，外部未就绪能力仍明确标为 `external-unready` | [ ] |
+| M1-02 | `/healthz` 与 `/v1/meta` 校验 | `Invoke-RestMethod http://127.0.0.1:8080/healthz`<br>`Invoke-RestMethod http://127.0.0.1:8080/v1/meta` | `/healthz` 返回 `status: "ok", db: "ok"`；`/v1/meta` 返回 `version: "0.2.0-m1"`、`auth_mode: "local"`、`compute_enabled: false`、`synthetic_seed_enabled`（默认 `false`），M1 能力标为 `m1-implemented`，外部未就绪能力仍明确标为 `external-unready`，且**零 `wechat_subscribe`** | [ ] |
 | M1-03 | 前端离线态诚实展示 | 暂不启动 `healthd`，打开桌面/移动 Web | 页面显示中性/琥珀色「未连接本地 healthd」，**严禁显示绿色健康状态徽章** | [ ] |
 
 ---
@@ -55,13 +55,13 @@
 
 ---
 
-## 3. Android 移动 Web 采集、幂等防重与断网诚实提示
+## 3. Android 移动 H5 / PWA 采集、幂等防重与断网诚实提示
 
 > 请在验收签核表中如实记录真机 Android 机型、系统版本与浏览器版本（经局域网或 Tailscale 受控通道访问测试 `healthd`）。
 
 | 编号 | 检查项 | 操作步骤 | 通过标准 | 状态 |
 |---|---|---|---|---|
-| M1-07 | 移动采集极速入口布局 | 在 Android 手机浏览器打开移动 Web | 首页突出显示选人栏与快捷入口（「拍资料」/手填记录），**非缩小版桌面仪表盘**；单手可达 | [ ] |
+| M1-07 | 移动 H5 极速入口与四标签布局 | 在 Android 手机浏览器打开移动 H5/PWA | 首页突出显示选人栏、三大快捷入口（`拍资料 / 记数值 / 记用药`）与底部四标签（`速记 / 概况 / 记录 / 复查`），**非缩小版桌面仪表盘**；单手可达 | [ ] |
 | M1-08 | 拍照/上传合成报告并手填 | 选中 `林明远`，通过手机拍摄或选择合成报告文件，同时录入就诊日期（`occurred_at`）、检测日（`sampled_at`）与简短症状自述，点击提交 | 返回 `201/202` 与 `import_id`，上传成功后即可离开，无需填写长表；页面记录整理日（`recorded_at`） | [ ] |
 | M1-09 | `Idempotency-Key` 重试防重 | 使用**相同 `Idempotency-Key`** 重复发送同一上传或记录创建请求 2 次（可用 `Invoke-RestMethod` 或 Playwright 模拟弱网重放） | 服务端返回幂等结果，SQLite 中**仅存在 1 条记录与 1 份附件**，不产生重复行 | [ ] |
 | M1-10 | 断网态诚实提示 | 在 Android 浏览器开启飞行模式或断开与 `healthd` 连接后尝试提交 | 前端显式提示「未上传 / 未连接服务」，保留待重试提示，**绝不显示“已保存”假成功** | [ ] |
@@ -72,9 +72,9 @@
 
 | 编号 | 检查项 | 操作步骤 | 通过标准 | 状态 |
 |---|---|---|---|---|
-| M1-11 | 人名冲突阻断测试 | 使用合成错名样本（原件姓名「林明渊」，目标档案「林明远」）发起导入 | `ImportJob` 标记 `name_mismatch` 告警，界面强制弹窗/横幅拦截并要求人工核对，**绝不自动归档或静默发布** | [ ] |
-| M1-12 | 人工核对发布与三日期留痕 | 在原件核对页对照原件确认归属人、`occurred_at`、`sampled_at` 与关键摘要后点击「确认并发布」 | `POST /v1/imports/{importId}/confirm` 成功，`ImportJob.status` 由 `needs_review` 变为 `confirmed`，生成 `SourceRef` 与 `confirmation_status: confirmed` 的结构化记录；修订后原版保留在 `revisions` | [ ] |
-| M1-13 | 损坏文件容错测试 | 尝试上传 0 字节损坏 PDF 合成样本 | 单件明确报错（可读错误码）且支持重试/放弃，不导致 `healthd` 崩溃，不影响其他正常记录 | [ ] |
+| M1-11 | 人名冲突阻断测试 | 使用合成错名样本（原件姓名「林明渊」，目标档案「林明远」）发起导入，并尝试未携带 `acknowledge_name_mismatch: true` 调用 `POST /v1/imports/{importId}/confirm` | `ImportJob` 标记 `name_mismatch_detected: true` 与 `warning_flags: ["name_mismatch"]`，未显式确认时服务端返回 **`409 name_mismatch_confirmation_required`**，前端高对比红框阻断并禁用发布，**绝不自动归档或静默发布** | [ ] |
+| M1-12 | 人工核对发布与三日期留痕 | 在原件核对页对照原件确认归属人、`occurred_at`、`sampled_at` 与关键摘要并显式勾选人名核对确认后点击「确认并发布」 | `POST /v1/imports/{importId}/confirm` 成功，`ImportJob.status` 由 `needs_review` 变为 `confirmed`，生成 `SourceRef` 与 `confirmation_status: confirmed` 的结构化记录；修订后原版保留在 `revisions` | [ ] |
+| M1-13 | 损坏文件容错测试 | 尝试上传 0 字节损坏 PDF 合成样本 | 服务端返回 **`422 corrupted_empty_file`**，单件明确报错且支持重试/放弃，不导致 `healthd` 崩溃，不影响其他正常记录 | [ ] |
 
 ---
 
@@ -131,20 +131,33 @@
 
 ---
 
-## 10. M1 验收签核记录模板（执行时填写）
+## 10. 移动端身体基础状况、用药影响曲线、美学零 Emoji 与 PWA 验收（ADR-09/10/11）
+
+| 编号 | 检查项 | 操作步骤 / 运行命令 | 通过标准 | 状态 |
+|---|---|---|---|---|
+| M1-30 | 身体基础状况四态总览与代谢专区隔离 | 在桌面端「总览与趋势」及 Android 移动 H5「概况」标签查看 `林明远` 与 `林小禾`，校验 `GET /v1/persons/{personId}/overview` 返回的 `body_regions` | `代谢专区` 独立呈现；四态（`report_abnormal` / `follow_up_needed` / `has_records` / `no_data`）均同时配 1.5px 矢量图标与中文标签；无数据区域（如 `林明远` 呼吸系统、`林小禾` 代谢专区）显示中性灰「暂无资料」，**绝不显示绿色健康徽章** | [ ] |
+| M1-31 | 用药影响指标趋势曲线与单位/设备分轨安全 | 1) 在桌面与移动 H5「概况」切换 `metric_series` 分轨（`指尖空腹血糖 mmol/L` vs `CGM mg/dL` vs `血清尿酸 μmol/L`）<br>2) 录入新观察值（含重复 `(person_id, source_device, dedup_key)` 去重校验）与服药打卡（`taken` / `skipped` / `backfilled`）<br>3) 执行停药操作（`PATCH /v1/persons/{id}/medication-plans/{planId}`） | 1) 服务端按 `series_key = metric_code\|unit_raw\|source_device` 严格分轨，绝不混画 `mmol/L` 与 `mg/dL`<br>2) 曲线清晰叠加 `plan_started` / `plan_stopped` 与打卡事件标记；下方常驻「仅展示历史时间关联、不自动建议调整剂量」声明<br>3) `skipped` 不建议补服剂量，未打卡保持 `unknown` 不等于漏服；停药后历史计划与打卡 100% 保留；相同 `dedup_key` 不新增重复行 | [ ] |
+| M1-32 | 顶级生产力美学、浅/暗双主题与严格零 Emoji 审计 | 1) 在桌面与移动视图验证默认 Apple/Notion 浅色主题与切换 Linear 暗色主题（刷新页面验证 `localStorage` 持久化）及 `tabular-nums` 等宽数字排版<br>2) 运行自动化正则扫描 `clients/web/src/**/*`、`clients/web/index.html` 与 `docs/wireframes/*.svg` 是否匹配 `[\U0001F300-\U0001FAFF\u2600-\u27BF]` | 1) 浅色/暗色主题切换顺畅、1px 发丝边框清晰、数值与日期等宽对齐<br>2) 全前端代码、HTML 与全部 6 张 SVG 线框图的 Emoji/杂项符号命中数严格为 **0** | [ ] |
+| M1-33 | Android 移动 H5 / PWA 清单与微信退出边界校验 | 1) 校验 `clients/web/public/manifest.webmanifest`、`clients/web/public/icon.svg` 与 `clients/web/index.html` 的 PWA 元标签<br>2) 校验 `clients/miniprogram/` 目录状态、`/v1/meta` 响应与 `docs/api/openapi.yaml` | 1) PWA Manifest JSON 合法，包含正确名称、图标与 `display: standalone`，Android Chrome 可正常添加至主屏<br>2) `clients/miniprogram/` 已彻底删除；`/v1/meta`、`openapi.yaml` 及核心规范中**零 `wechat_subscribe`** | [ ] |
+
+---
+
+## 11. M1 验收签核记录模板（执行时填写）
 
 - **验收日期**：`YYYY-MM-DD`
 - **执行人 / 评审人**：`<姓名>`
 - **后端环境**：OS `<Windows / Linux>` · Go `<版本>`（`CGO_ENABLED=0`）· SQLite 驱动 `modernc.org/sqlite`
 - **前端与真机环境**：Node `<版本>` · pnpm `<版本>` · 桌面浏览器 `<名称/版本>` · Android 真机 `<品牌机型 / Android 版本 / 浏览器版本>`
 - **自动化验证命令与输出摘要**：
-  - `go test -v ./...`：`待运行`
+  - `go test -count=1 -v ./...`：`待运行`
   - `pnpm typecheck; pnpm build`：`待运行`
+  - 前端与线框图零 Emoji 正则审计（`[\U0001F300-\U0001FAFF\u2600-\u27BF]`）：`待运行`
   - `playwright test tests/e2e/health-flow.spec.ts`：`待运行`
-- **五条上线暂停红线核查**：
+- **五条上线暂停红线与 ADR-09/10/11 核查**：
   - [ ] 无越权或串人（含跨人查重隔离与 `system_admin` 隔离）
   - [ ] 无数据明文公开与公网网关混部
   - [ ] 已完成空目录一致性恢复演练并通过三项强校验
   - [ ] 全部已确认记录可回看原件且保留修订版本
   - [ ] 外部模型默认关闭且未经同意零外发
+  - [ ] M1-30 至 M1-33 通过（身体基础状况与用药影响分轨曲线、浅/暗双主题、全仓 UI/SVG 零 Emoji、PWA 清单与微信彻底退出）
 - **最终结论**：`[ ] 通过，放行进入 M2` / `[ ] 阻塞，需修复以下问题：...`
