@@ -1,0 +1,9 @@
+{
+  "listen_addr": "127.0.0.1:8080",
+  "data_dir": "./data",
+  "sqlite_path": "./data/health.db",
+  "attachments_dir": "./data/attachments",
+  "auth_mode": "local",
+  "compute_enabled": false,
+  "log_level": "info"
+}
