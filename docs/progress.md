@@ -9,7 +9,7 @@
 | 阶段 | 名称 | 当前状态 | 放行门禁状态 |
 |---|---|---|---|
 | **M0** | 确认基线（规格、契约、原型、可运行骨架与合成数据） | 已完成（自动化独立校验全通过） | 已放行进入 M1 |
-| **M1** | 首个纵向切片（双档案、移动 H5/PWA 采集与用药曲线、原件回看、复查、跨人拒绝、导出恢复） | 自动化独立校验 5/5 全通过，待浏览器交互与 Android 真机评审签核 | 待用户审签 |
+| **M1** | 首个纵向切片（双档案、移动 H5/PWA 采集与用药曲线、原件回看、复查、跨人拒绝、导出恢复；含 M1.1 温润粉彩视觉与 ADR-12 低摩擦输入升级） | 自动化独立校验与本地浏览器视觉核验全通过，待用户评审与 Android 真机签核 | 待用户审签 |
 | **M2** | 病历与慢病闭环（批量 PDF/OCR 核对、日常照护 1–3 件目标、一页就医摘要、完整 2D 人体联动） | 未开始 | 未进入 |
 | **M3** | 端侧能力（Windows Tauri 桌面、Android 原生采集与本地通知；依据 ADR-09 不含微信小程序） | 未开始 | 未进入 |
 | **M4** | 设备与录音（CSV/导出去重导入、厂商授权接口试点、医生录音时间戳转写） | 未开始 | 未进入 |
@@ -203,4 +203,46 @@
 
 ### 6. 下阶段范围
 
-- M1 用户交互与 Android 真机评审签核通过后，进入 **M2 病历与慢病闭环**（批量 PDF/OCR 核对增强、日常照护 `care_goals` 1–3 件生活目标与饮食医嘱隔离、限定时段一页就医摘要 `summary`、完整 2D SVG 人体正反面热点联动）。
+- M1（含 M1.1 视觉与低摩擦采集体验升级）经用户评审与 Android 真机签核通过后，进入 **M2 病历与慢病闭环**（批量 PDF/OCR 核对增强、日常照护 `care_goals` 1–3 件生活目标与饮食医嘱隔离、限定时段一页就医摘要 `summary`、完整 2D SVG 人体正反面热点联动）。
+
+---
+
+## M1.1｜温润粉彩编辑级视觉与低摩擦采集体验升级（ADR-10 精化 / ADR-12）
+
+- **日期**：2026-11-29
+- **状态**：M1.1 UI/UX 全面重构与跨人内存隔离加固完成，独立只读验证二轮复验 **5/5 项全通过**，并已完成本地浏览器双视口实机视觉核验（`0` 控制台错误 / `0` HTTP 错误），就绪待用户审签。
+
+### 1. 本次升级核心内容
+
+1. **ADR-10 精化：温润粉彩编辑级现代主义（Warm Pastel Editorial Modernism，汲取 Halden / 北欧 / Apple 审美）**：
+   - 将桌面端与 Android 移动 H5/PWA 全面升级为柔和微光薄雾画布（`#FAFAFC`）、柔彩环境晕染主卡（`--wash-lavender` / `--wash-peach` / `--wash-blush` 与仅用于正向趋势的 `--wash-sage`）包裹纯白悬浮内卡（`rounded-[22px]` / `rounded-2xl`）、丝绒深梅胶囊 CTA（`#231E30`）、轻字重超大等宽数字（`font-light`、`tabular-nums`）与对称的温润深梅暗色主题（`#111017` / `#191722` + 象牙白主操作胶囊）。
+   - 严守医疗安全红线：全站严格零 Emoji、1.5px Lucide 图标 + 中文双通道状态信号、`暂无资料` 固定中性暖灰（`--nodata-*`）绝不标绿。
+2. **ADR-12 新增：人性化低摩擦输入工效学（拒绝繁琐文本框墙）**：
+   - **9 项指标分色区精密滑动条（`MetricRangeSlider` / `metricPresets.ts`）**：覆盖指尖血糖、CGM、医院/家用尿酸、收缩压/舒张压、心率、体温、体重；提供柔和分色参考区间条（低值 / 正常参考 / 偏高 / 显著偏高 + 阈值刻度）、4 枚单手步进微调胶囊、自动状态区段归类及轻点大数字精确键入兜底。
+   - **严格按 `personId` 隔离的上次值自动记忆（`captureMemory.ts`）**：按 `owncore_capture_memory_v1:<personId>` 分桶并内嵌 `personId` 校验，自动预填该成员上次指标、数值（带「沿用上次」与一键「恢复上次值」）、场景与设备；切人瞬切、登出时通过 `clearAllCaptureMemories()` 彻底清除。
+   - **32 药 8 分类内置家用药品库（`MedicationPicker` / `medicationLibrary.ts`）**：覆盖代谢降糖、痛风降尿酸、心血管降压、甲状腺、呼吸与过敏、退热止痛、消化胃肠、营养补充，支持通用名/商品名检索、常用剂量规格胶囊预填与自定义药名兜底；顶部置顶本档案真实 `MedicationPlan[]` 在用/曾用药物一键胶囊，打卡支持一键 `已用 / 跳过 / 补记` 且严守 `unknown` ≠ 漏服、绝不自动建议补服、停药留史。
+   - **渐进式披露拍资料**：首屏聚焦一键拍照/选文件投递区与快捷资料类型/部位胶囊，采样日期、原件姓名核对（`林明渊` 拦截）与详细备注收纳在默认折叠的可选抽屉中。
+3. **规范文档同步对齐**：同步更新 [AGENTS.md](../AGENTS.md)、[clients/web/AGENTS.md](../clients/web/AGENTS.md)、[docs/requirements.md](requirements.md) 与 [docs/ui-flows.md](ui-flows.md)。
+
+### 2. 独立只读验证与实机视觉核验结果（5/5 项全通过）
+
+| 检查项 | 运行命令 / 验证范围 | 实际结果 |
+|---|---|---|
+| TypeScript 严格类型检查 | `pnpm --dir clients/web typecheck`（`tsc --noEmit`） | **PASS**（`TYPECHECK_EXIT=0`，0 错误） |
+| Vite 生产构建 | `pnpm --dir clients/web build`（`vite build`） | **PASS**（`BUILD_EXIT=0`，3.62s；产出 `dist/index.html 1.55 kB`、`dist/assets/index-BaP-v-vZ.css 71.25 kB`、`dist/assets/index-CtuUxYz5.js 566.09 kB`） |
+| 后端 Go 回归与基线边界 | `$env:CGO_ENABLED="0"; go test ./...` + `git status -s` + `git diff docs/baseline/` | **PASS**（`GO_TEST_EXIT=0`；`server/` 零改动；`docs/baseline/` 零改动） |
+| 严格零 Emoji 与零微信审计 | 正则 `[\U0001F300-\U0001FAFF\u2600-\u27BF]` 扫描全仓 40 个文件（`clients/web/src/**/*`、`index.html`、`public/*`、6 张 SVG、`docs/*.md`、`AGENTS.md`、`README.md`、`clients/web/AGENTS.md`） | **0 命中**（`EMOJI_CHECKED_FILES=40`、`EMOJI_HITS=0`、`WECHAT_CLIENT_WEB_HITS=0`） |
+| 全仓 Markdown 链接与 ADR 一致性 | 校验全仓 13 份 `.md` 相对链接并比对 ADR-10 / ADR-12 跨 4 份文档一致性 | **72/72 有效**（`MD_FILES_CHECKED=13`、`BROKEN_LINKS=0`，ADR-10 / ADR-12 零漂移） |
+| 跨人记忆隔离与医疗安全代码审计 | 逐项核查 `captureMemory.ts`、`auth.tsx`、`CaptureVerifyPage.tsx`、`OverviewPage.tsx`、`AppShell.tsx`、`MetricRangeSlider.tsx`、`MedicationPicker.tsx`、`TrendMedChart.tsx`、`ui.tsx` | **6/6 子项全通过**（按人隔离与登出全清、切人零串值、`no_data` 绝不标绿、漏服不给补服建议、`林明渊` 冲突阻断、分轨趋势隔离） |
+| 本地浏览器实机视觉核验 | 访问 `http://127.0.0.1:5173/` 实测桌面端 `1440x900`（浅色 / 温润暗色双主题）与 Android 移动 H5 `390x844` | **PASS**（双主题与双视口布局清晰、交互正常、**0 控制台错误 / 0 HTTP 错误**；Android 真机安装 PWA 手感仍留待用户真机签核） |
+
+### 3. 跨人记忆隔离加固记录（Pass #1 -> Pass #2 闭环）
+
+独立验证首轮（Pass #1）在代码审计中捕获了两处跨人状态与在途异步回调边界风险，已当轮修复并通过二轮全量复验（Pass #2）：
+1. **`clients/web/src/components/CaptureVerifyPage.tsx`**：
+   - 引入严格按当前 `person.id` 派生的 `scopedMem` 并为概览水合 `useEffect` 增加 `captureMem.personId !== person.id` 守卫，消除切人瞬间旧 `captureMem`/`activePreset` 覆盖新成员滑块初值的竞态；
+   - 在提交草稿与回调中显式捕获不可变 `personId` 及提交字段，所有 `onSuccess`/`onError` 均按提交时 `person_id` 写入本地记忆、刷新 `['person', targetPersonId]` 缓存，并通过 `personIdRef` 阻止过期异步回调污染当前成员 UI 状态；
+   - 为 `<MetricRangeSlider key={person.id} />` 与 `<MedicationPicker key={person.id} />` 绑定按人重置键，确保行内手输草稿与搜索词绝不跨成员残留。
+2. **`clients/web/src/components/OverviewPage.tsx` 与 `clients/web/src/components/AppShell.tsx`**：
+   - 在 `OverviewPage.tsx` 补齐 `useEffect([person.id])` 同步重置提示横幅、历史用药折叠态、弹窗与表单草稿，锁定在途 mutation 回调至提交时 `personId`，并为 `<TrendMedChart key={person.id} />` 与 `<MedicationPicker key={person.id} />` 绑定按人重置键；
+   - 在 `AppShell.tsx` 向 `<SourceViewerDrawer />` 传入 `personId={selectedPersonId ?? undefined}` 激活同步跨人渲染守卫，并向 `<FollowUpsPage />` 接线 `onOpenSource={setSourceTarget}` 以支持已完成复查一键回看关联原件。

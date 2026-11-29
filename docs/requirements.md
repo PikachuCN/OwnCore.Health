@@ -1,6 +1,6 @@
 # OwnCore.Health｜需求与架构基线规格（活文档）
 
-> **文档状态**：`M1 活需求基线（含 ADR-01 至 ADR-11 确认决策）` · 建议中文展示名：**个人与家庭健康档案**
+> **文档状态**：`M1 活需求基线（含 ADR-01 至 ADR-12 确认决策）` · 建议中文展示名：**个人与家庭健康档案**
 > **溯源关系**：本文档以只读归档的原始交接书 [docs/baseline/OwnCore.Health_产品需求与开发交接书_v0.2.md](baseline/OwnCore.Health_产品需求与开发交接书_v0.2.md) 为起点，整合 M0/M1 评审已确认决策，作为 M1–M5 研发、接口契约（[docs/api/openapi.yaml](api/openapi.yaml)）、交互设计（[docs/ui-flows.md](ui-flows.md)）与验收清单（[docs/m1-test-checklist.md](m1-test-checklist.md)）的统一活基线。
 
 ---
@@ -21,7 +21,7 @@
 
 ---
 
-## 2. 已确认架构决策（ADR-01 至 ADR-11 汇总）
+## 2. 已确认架构决策（ADR-01 至 ADR-12 汇总）
 
 | 编号 | 决策主题 | 确认方案 | 约束与影响 |
 |---|---|---|---|
@@ -34,8 +34,9 @@
 | ADR-07 | 授权模型（`Grant`） | 严格最小权限：`owner`、`guardian`、`caregiver`、`viewer`、`agent`；账号级 `system_admin` 仅限运维与账号生命周期。 | `system_admin` 对成年人健康档案**零隐式访问权限**；所有 `/v1/persons/{id}/*` 与 `/v1/imports/{id}` 必须服务端强制鉴权。 |
 | ADR-08 | 仓库、文档与测试人设规范 | `main` 分支、Conventional Commits、中文为主+英文关键术语；v0.2 归档至 `docs/baseline/`；统一合成测试人设：`林明远`（Account A `owner`）、`林小禾`（Account A `guardian`）、`周启航`（Account B `owner`，对 A 零授权）。 | 仓库内零真实病历、零敏感凭据；日志零 PHI。 |
 | ADR-09 | **放弃微信小程序薄入口** | **明确拒绝微信小程序及 `wechat_subscribe` 能力**：因第三方审核机制、宿主平台合规要求及外部托管通道存在健康隐私外泄与数据主权风险，彻底删除 `clients/miniprogram/` 及全部微信能力声明。 | 移动端薄入口统一为自托管受控访问的 **Android 移动 H5 / PWA（`clients/web/`）** + M3 阶段的 **Android 原生 App（`clients/mobile/`）**。 |
-| ADR-10 | **顶级生产力视觉美学与严格零 Emoji 铁律** | 桌面端与移动端 UI（含全部线框图）遵循 **Linear / Notion / Apple Health** 级精炼工艺：默认 Apple/Notion 清晰浅色主题 + 可即时切换并持久化的 Linear 精炼暗色主题；1px 极细发丝边框；医学数值、剂量、日期与计数强制 `tabular-nums`；1.5px 描边单色矢量图标（Lucide / SVG）搭配明确中文文本。 | **严格零 Emoji**：前端代码、UI 文案与全部 SVG 线框图中禁止出现任何 `[\U0001F300-\U0001FAFF\u2600-\u27BF]` 字符；颜色绝不是唯一信号。 |
+| ADR-10 | **温润粉彩编辑级视觉美学与严格零 Emoji 铁律** | 桌面端与移动端 UI 遵循**温润粉彩编辑级现代主义（Warm Pastel Editorial Modernism，汲取北欧 / Apple / Halden 审美）**：默认柔和微光薄雾画布（`#FAFAFC`）、柔彩环境晕染主卡（薰衣草雾、暖杏桃、柔腮红玫瑰；克制鼠尾草绿仅用于正向趋势）搭配纯白悬浮内卡（`rounded-[22px]` / `rounded-2xl`）、丝绒深梅主操作胶囊（`#231E30`）、轻字重超大主指标数字（`font-light`、`tabular-nums`）与宽舒空气感留白，配对称的温润深梅暗色主题（`#111017` / `#191722`）及 1.5px 单色矢量图标（Lucide / SVG）搭配明确中文文本。 | **严格零 Emoji**：前端代码、UI 文案、文档与全部 SVG 线框图中禁止出现任何 `[\U0001F300-\U0001FAFF\u2600-\u27BF]` 字符；颜色绝不是唯一信号；`暂无资料` 保持中性暖灰（`#F3F2F7` / `#7C788B`），**严禁标绿**。 |
 | ADR-11 | **移动端身体基础状况与用药影响指标曲线（前移至 M1）** | Android 移动 H5/PWA（`clients/web/`）与未来 M3 Android 原生 App（`clients/mobile/`）均提供**身体基础状况四态卡 + 指标趋势曲线叠加用药计划/服药打卡事件标记**（`plan_started` / `plan_stopped` / `dose_taken` / `dose_backfilled` / `dose_skipped` / `dose_unknown`），方便观察用药前后指标变化趋势。 | 严格按 `series_key = metric_code\|unit_raw\|source_device` 分轨，绝不混画 `mmol/L` 与 `mg/dL`；绝不自动建议调整剂量；未打卡保持 `unknown` 不等于漏服；相关后端 `overview` / `observations` / `medication-plans` / `dose-events` 接口前移至 M1 实现。 |
+| ADR-12 | **人性化低摩擦输入工效学（拒绝繁琐输入框墙）** | 确立个人与家庭健康工具必须温润、顺手、低负担的核心交互准则：1) **`记数值`** 采用**分色区精密滑动条**（低值/正常参考/偏高/显著偏高彩带 + 步进微调胶囊 + 轻点直输精确值兜底）+ **严格按 `personId` 隔离的上次值智能记忆**（自动预填上次指标、数值、场景与设备，2 秒完成日常录入）；2) **`记用药` & `药品库`** 内置可搜索分类**家用药品库**（8 大类常见慢病与家庭常备药，支持商品名检索与常用规格剂量胶囊预填）+ 置顶**本档案在用/曾用药物一键复用** + 一键 `已用 / 跳过 / 补记` 打卡及可选细项渐进展开；3) **`拍资料`** 采用**渐进式披露**（首屏聚焦一键拍照/选文件投递区 + 快捷资料类型胶囊，采样日期、原件姓名核对与备注收纳在可展开抽屉中）。 | 上次值记忆严格按 `personId` 隔离且登出即清，绝不跨人串值；滑动条仍完整保留原值、原单位与 `(metric_code, unit_raw, source_device)` 分轨纪律；药品库与一键打卡严守 `unknown` ≠ 漏服、绝不自动建议补服、停药留史及原件人名冲突强制拦截等全部医疗安全红线。 |
 
 ---
 
@@ -170,9 +171,10 @@
 - 日期来源严格三分：`doctor_explicit`（医生明确意见）、`user_set`（本人/监护人设置）、`inferred_pending`（系统或模型推测，**必须处于待确认状态，不可直接当作正式医嘱复查日**）。
 - 状态严格区分：`pending`（待确认/未到期）、`due`（已到期）、`overdue`（已逾期）、`completed`（已完成，可关联新检查报告或新就诊）、`cancelled`（已取消）。
 
-### 7.3 视觉美学、2D 人体总览、移动端概况曲线与核心页面规范（详见 [docs/ui-flows.md](ui-flows.md)）
+### 7.3 视觉美学、低摩擦采集、2D 人体总览、移动端概况曲线与核心页面规范（详见 [docs/ui-flows.md](ui-flows.md)）
 
-- **顶级生产力视觉美学与零 Emoji 铁律（ADR-10）**：桌面端与移动端 UI 均采用 Linear / Notion / Apple Health 级精炼视觉语言——默认 Apple/Notion 清晰浅色主题，支持一键切换并持久化 Linear 精炼暗色主题；使用 1px 极细发丝边框、`tabular-nums` 等宽数字与 1.5px 单色矢量图标（Lucide / SVG）配明确中文文案，**界面与原型图中严格禁止出现任何 Emoji**。
+- **温润粉彩编辑级视觉美学与零 Emoji 铁律（ADR-10）**：桌面端与移动端 UI 均采用温润粉彩编辑级现代主义（Warm Pastel Editorial Modernism）——默认柔和微光薄雾画布（`#FAFAFC`）、柔彩环境晕染主卡（薰衣草雾、暖杏桃、柔腮红玫瑰）搭配纯白悬浮内卡（`rounded-[22px]` / `rounded-2xl`）、丝绒深梅主操作胶囊（`#231E30`）、轻字重超大等宽数字（`font-light`、`tabular-nums`）与宽舒空气感留白，并支持一键切换持久化温润深梅暗色主题；统一使用 1.5px 单色矢量图标（Lucide / SVG）配明确中文文案，**界面与原型图中严格禁止出现任何 Emoji**，`暂无资料` 保持中性暖灰绝不标绿。
+- **人性化低摩擦输入工效学（ADR-12）**：坚决避免冗长繁琐的纯文本表单墙——`记数值` 使用分色区精密滑动条（低值/正常参考/偏高/显著偏高分带 + 步进微调胶囊 + 轻点直输精确值兜底）与按 `personId` 严格隔离的上次值智能记忆；`记用药` 内置可搜索分类家用药品库（支持商品名检索与常用规格剂量胶囊预填）及本档案在用/曾用药物一键复用，日常打卡支持一键 `已用 / 跳过 / 补记` 并将可选细项渐进展开；`拍资料` 采用首屏一键拍照/选文件投递区 + 快捷类型胶囊，采样日期、原件姓名核对与备注收纳在可展开抽屉中。
 - **2D SVG 正反面 + 系统列表**：首版不做 3D 模型；页面顶部常驻「当前查看谁 / 资料更新至何时」。
 - **四态双通道展示**：身体区域与系统列表仅展示**有关联记录、需复查、报告标注异常、暂无资料**四类状态，必须同时使用图标 + 中文文字，**颜色绝非唯一信号**，**无数据绝不标健康绿灯**。
 - **代谢专区隔离**：血糖、尿酸等全身性指标统一归入「代谢专区」，严禁将单次血糖异常直接画成胰腺患病。
@@ -212,7 +214,7 @@
 | **手动复查、时间线与按人导出/恢复** | `/v1/persons/{personId}/follow-ups`（含 `PATCH`）、`/v1/persons/{personId}/timeline`、`POST /v1/persons/{personId}/export`（`follow_ups` / `person_export_and_backup`） | `m1-implemented` | **M1 已实现** | 支持复查创建与完成关联新报告、统一三日期时间线、严格按人 `application/zip` 导出及 SQLite 在线一致性备份与空目录恢复校验。 |
 | **结构化体征/化验观察值** | `GET/POST /v1/persons/{personId}/observations`（`observations`） | `m1-implemented` | **M1 已实现（ADR-11 前移）** | 支持血糖/尿酸/心率等手录、`Idempotency-Key` 与 `(person_id, source_device, dedup_key)` 精确去重，严格保留原值、原单位与采样时区。 |
 | **用药计划与实际服药执行事件** | `/v1/persons/{personId}/medication-plans`（含 `PATCH`）、`/v1/persons/{personId}/dose-events`（`medication_and_dose_events`） | `m1-implemented` | **M1 已实现（ADR-11 前移）** | 支持起药、停药留史、五态打卡（`taken`/`skipped`/`snoozed`/`backfilled`/`unknown`）并叠加至指标趋势曲线。 |
-| **Android 移动 H5 / PWA** | `clients/web/`（含 `manifest.webmanifest` 与矢量图标，`mobile_h5_pwa`） | `m1-implemented` | **M1 已实现（ADR-09/10/11）** | 替代已放弃的微信小程序，支持手机端「速记 / 概况 / 记录 / 复查」四标签、浅/暗双主题与严格零 Emoji 规范。 |
+| **Android 移动 H5 / PWA** | `clients/web/`（含 `manifest.webmanifest` 与矢量图标，`mobile_h5_pwa`） | `m1-implemented` | **M1 已实现（ADR-09/10/11/12）** | 替代已放弃的微信小程序，支持手机端「速记 / 概况 / 记录 / 复查」四标签、温润粉彩编辑级浅/暗双主题、低摩擦采集（分色滑动条与按人记忆、内置药品库、拍资料渐进展开）与严格零 Emoji 规范。 |
 | **日常照护生活目标与家庭约定** | `/v1/persons/{personId}/care-goals`（含 `PATCH`，`care_goals`） | `m2-planned` | **M2 计划本地实现** | 最多 3 个活跃生活目标、非医嘱饮食忌口标识与每周进度跟进。 |
 | **一页就医摘要与批量 OCR 核对** | `GET /v1/persons/{personId}/summary`（`clinical_summary`）、批量 PDF/OCR 队列与完整 2D SVG 联动 | `m2-planned` | **M2 计划本地实现** | 限定时段生成一页就医摘要；批量 PDF、扫描件 OCR（可选）与坏件容错；无模型时仍可全流程手录。 |
 | **OwnCore 统一身份 / SSO / 授权衔接** | `POST /v1/auth/owncore/exchange`（`owncore_auth`） | `external-unready` | **M5 外部联调** | OwnCore 身份契约尚未就绪；联调前严禁假设存在外部令牌或自动家庭关系。 |
@@ -229,7 +231,7 @@
 | 阶段 | 核心交付路径 | 放行门禁（可演示、可复跑） |
 |---|---|---|
 | **M0 确认基线** | `AGENTS.md`、`docs/requirements.md`、`docs/api/openapi.yaml`、`docs/ui-flows.md`、`docs/wireframes/*.svg`、`docs/m1-test-checklist.md`、`docs/progress.md`、`server/` 纯 Go 骨架、`clients/web/` 基线壳层、`tests/fixtures/synthetic/` | 权威库位置、首测 Android 手机、授权角色与未就绪接口全部明确；骨架编译测试通过；用户评审确认 M1 范围。 |
-| **M1 首个纵向切片（含 ADR-09/10/11）** | `server/cmd/healthd/`、`server/internal/{auth,records,imports,storage,api,seed}/`、`server/migrations/`、`clients/web/`（桌面 + Android 移动 H5/PWA） | 无需 AI：双档案切换与最小权限隔离；Android 移动 H5/PWA 极速采集、身体基础状况四态卡与叠加用药计划/打卡标记的分轨指标曲线；人名冲突拦截与原件精准回看；手动复查、停药留史与重启持久化；另一普通账户与 `system_admin` 越权全拒且跨人查重零泄露；按人 ZIP 导出并恢复至全新空目录通过三项强校验；浅/暗双主题与全仓 UI/线框图零 Emoji。 |
+| **M1 首个纵向切片（含 ADR-09/10/11/12）** | `server/cmd/healthd/`、`server/internal/{auth,records,imports,storage,api,seed}/`、`server/migrations/`、`clients/web/`（桌面 + Android 移动 H5/PWA） | 无需 AI：双档案切换与最小权限隔离；Android 移动 H5/PWA 极速低摩擦采集（分色区滑动条 + 按人上次值记忆、内置分类药品库 + 曾用药一键复用、拍资料渐进披露）、身体基础状况四态卡与叠加用药计划/打卡标记的分轨指标曲线；人名冲突拦截与原件精准回看；手动复查、停药留史与重启持久化；另一普通账户与 `system_admin` 越权全拒且跨人查重零泄露；按人 ZIP 导出并恢复至全新空目录通过三项强校验；温润粉彩编辑级浅/暗双主题与全仓 UI/线框图零 Emoji。 |
 | **M2 病历与慢病闭环** | `server/internal/{extraction,care}/`、`clients/web/` | 同批含文本 PDF、扫描件、相似文件名、重复件与坏文件逐件可核对；日常照护 1–3 件生活目标与饮食医嘱隔离；限定时段一页就医摘要；完整 2D SVG 人体图正反面联动；关闭模型全流程仍可用；网页内待办与系统通知分别验收。 |
 | **M3 端侧能力** | `clients/desktop/src-tauri/`、`clients/mobile/`（依据 ADR-09 不含微信小程序） | Windows Tauri 桌面实测多文件拖拽上传；Android 主力真机原生 App 实测拍照、权限拒绝、后台/锁屏通知到达、断网重试不重复与身体概况用药曲线。 |
 | **M4 设备与录音** | `server/internal/{adapters,transcripts}/` | 同一设备导出重复导入两遍不增行且保留来源与缺测；合成录音摘要可精准跳回对应原声时间戳；CSV / PDF / 实时同步明确标识。 |
@@ -237,11 +239,11 @@
 
 > **优先级弹性约定**：若日常用药提醒在试用期成为刚需，允许将 M3 的 Android 原生本地通知真机小样前移至 M2 单独验收。
 
-### 10.2 M1 首个纵向切片精确范围（含 ADR-09 / ADR-10 / ADR-11 前移项）
+### 10.2 M1 首个纵向切片精确范围（含 ADR-09 / ADR-10 / ADR-11 / ADR-12）
 
 **M1 纳入范围（In Scope）：**
 1. **本地认证与最小权限隔离**：支持 Account A（`林明远` `owner`、`林小禾` `guardian`）、Account B（`周启航` `owner`，对 A 零授权）、受限演示账号与无病历权限的 `system_admin`；实现登录/登出（`auth_sessions` 即时吊销）/`/v1/auth/me`、档案创建与查询、`Grant` 授予/撤销与全链路服务端鉴权。
-2. **Android 移动 H5 / PWA 与桌面双工艺界面（ADR-09 / ADR-10）**：遵循 Linear / Notion / Apple Health 视觉规范，提供默认浅色 + 可切换暗色主题、1px 极细边框、`tabular-nums`、1.5px 单色矢量图标、**严格零 Emoji**；配置 PWA Manifest 替代已放弃的微信小程序；手机端采用专属「速记 / 概况 / 记录 / 复查」四标签与单手三大快捷采集入口（`拍资料 / 记数值 / 记用药`），支持 `Idempotency-Key` 防重提交与断网显式「未上传」提示。
+2. **Android 移动 H5 / PWA 与桌面双工艺界面（ADR-09 / ADR-10 / ADR-12）**：遵循温润粉彩编辑级现代主义规范，提供柔和微光薄雾默认浅色 + 温润深梅暗色双主题、柔彩环境晕染主卡与纯白悬浮内卡、丝绒深梅胶囊 CTA、轻字重等宽大数字（`font-light`、`tabular-nums`）、1.5px 单色矢量图标与**严格零 Emoji**；配置 PWA Manifest 替代已放弃的微信小程序；手机端采用专属「速记 / 概况 / 记录 / 复查」四标签与单手三大低摩擦采集入口（`拍资料` 渐进披露、`记数值` 分色区精密滑动条 + 按 `personId` 隔离上次值记忆、`记用药` 内置分类家用药品库 + 本档案曾用药一键复用 + 规格胶囊与一键打卡），支持 `Idempotency-Key` 防重提交与断网显式「未上传」提示。
 3. **移动端与桌面端「身体基础状况 + 用药影响指标曲线」（ADR-11 前移）**：实现 `GET /v1/persons/{personId}/overview`、`observations`、`medication-plans` 与 `dose-events`；按 `(metric_code, unit_raw, source_device)` 严格分轨绘制趋势曲线并叠加起药/停药与服药打卡标记，停药留史、绝不自动建议调药、无数据保持中性灰「暂无资料」。
 4. **私有附件存储与人工核对发布**：按 `(person_id, sha256)` 隔离查重、0 字节损坏拦截（422）、可选 AES-256-GCM 落盘加密、人名冲突（「林明渊」vs「林明远」）强制阻断复核（409）、确认归属与三日期后发布为 `confirmed` 事实并保留 `Revision`。
 5. **桌面/移动端时间线、原件回看与手动复查闭环**：双档案切换全局同步；统一时间线展示三日期与来源归属；鉴权原件流回看（`Cache-Control: private, no-store`）；手动复查创建、状态流转与完成关联新报告。
