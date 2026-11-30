@@ -9,8 +9,8 @@
 | 阶段 | 名称 | 当前状态 | 放行门禁状态 |
 |---|---|---|---|
 | **M0** | 确认基线（规格、契约、原型、可运行骨架与合成数据） | 已完成（自动化独立校验全通过） | 已放行进入 M1 |
-| **M1** | 首个纵向切片（双档案、移动 H5/PWA 采集与用药曲线、原件回看、复查、跨人拒绝、导出恢复；含 M1.1 温润粉彩视觉与 ADR-12 低摩擦输入升级） | 自动化独立校验与本地浏览器视觉核验全通过，待用户评审与 Android 真机签核 | 待用户审签 |
-| **M2** | 病历与慢病闭环（批量 PDF/OCR 核对、日常照护 1–3 件目标、一页就医摘要、完整 2D 人体联动） | 未开始 | 未进入 |
+| **M1** | 首个纵向切片（双档案、移动 H5/PWA 采集与用药曲线、原件回看、复查、跨人拒绝、导出恢复；含 M1.1 温润粉彩视觉、M1.3 3D 交互式人体图谱与分指标定制快捷记录升级） | 自动化独立校验全通过，本地浏览器预览就绪，待用户评审与 Android 真机签核 | 待用户审签 |
+| **M2** | 病历与慢病闭环（批量 PDF/OCR 核对、日常照护 1–3 件目标、一页就医摘要、单部位详情深度下钻） | 未开始 | 未进入 |
 | **M3** | 端侧能力（Windows Tauri 桌面、Android 原生采集与本地通知；依据 ADR-09 不含微信小程序） | 未开始 | 未进入 |
 | **M4** | 设备与录音（CSV/导出去重导入、厂商授权接口试点、医生录音时间戳转写） | 未开始 | 未进入 |
 | **M5** | 健康 Agent 联调（OwnCore 身份与受控算力接入、限时限人取证与撤权） | 未开始 | 未进入 |
@@ -246,3 +246,56 @@
 2. **`clients/web/src/components/OverviewPage.tsx` 与 `clients/web/src/components/AppShell.tsx`**：
    - 在 `OverviewPage.tsx` 补齐 `useEffect([person.id])` 同步重置提示横幅、历史用药折叠态、弹窗与表单草稿，锁定在途 mutation 回调至提交时 `personId`，并为 `<TrendMedChart key={person.id} />` 与 `<MedicationPicker key={person.id} />` 绑定按人重置键；
    - 在 `AppShell.tsx` 向 `<SourceViewerDrawer />` 传入 `personId={selectedPersonId ?? undefined}` 激活同步跨人渲染守卫，并向 `<FollowUpsPage />` 接线 `onOpenSource={setSourceTarget}` 以支持已完成复查一键回看关联原件。
+
+---
+
+## M1.3｜3D 交互式人体图谱（ADR-13）与分指标定制快捷记录升级（ADR-12 深化）
+
+- **日期**：2026-11-30
+- **状态**：M1.3 全量实现并完成独立只读验证二轮闭环（Pass #1 -> Pass #2 **全项通过、零跨层漂移、零 Emoji、零断链**）；本地浏览器实时预览运行于 `http://127.0.0.1:5173/`，就绪待用户进行 3D 人体图谱与 5 类定制快捷记录器的交互式视觉审签。
+
+### 1. 本次升级核心范围（ADR-13 / ADR-12 深化）
+
+1. **Three.js 3D 交互式半透明人体图谱（ADR-13，`clients/web/src/components/BodyAtlas3D.tsx`、`OverviewPage.tsx`）**：
+   - 基于纯 `three`（`three@0.187.0`）实现 100% 离线、零版权程序化构建的温润瓷釉半透明人体轮廓与内部解剖脏器（甲状腺、呼吸、心血管、消化、骨骼肌肉），响应浅色瓷釉与暗梅 `.dark` 双主题；预留可选本地 `.glb`（`public/models/human.glb` / `modelUrl`）按需加载槽位，默认零试探性网络请求（0 个 404）；
+   - 支持 360° 阻尼轨道旋转、`正面 / 背面 / 侧面` 快捷视角、`全身 / 部位聚焦` 平滑镜头飞近与缩放重置、器官射线点选；
+   - 3D 锚点 60fps 投影为四态「1.5px 线性图标 + 中文文案」热点，并以弯曲引导线直连右侧详情卡；全身代谢指标固定归入独立 **`代谢专区`** 胶囊（绝不映射至胰腺）；`暂无资料` 固定中性暖灰绝不标绿；WebGL 不可用或发生 `webglcontextlost` 时自动平滑降级为 2D `BodyAtlasSvg`。
+2. **分指标定制 5 类居家高频日常自测录入器（ADR-12 深化，`clients/web/src/components/VitalRecorders.tsx`、`metricPresets.ts`、`captureMemory.ts`）**：
+   - 取消单一通用滑块与医院检验手录入口，仅精选 5 类居家高频自测并提供各自专属控件：
+     - **血糖（`BloodGlucoseRecorder`）**：测量时段胶囊前置（`空腹 / 餐后 / 睡前 / 随机 / 未知`）动态切换参考区间（如 `mmol/L` 空腹 `3.9–6.1`、餐后 `3.9–7.8`、睡前 `4.4–7.8`、随机 `3.9–11.1`），配分色滑动条 + 微调 + 轻点直输 + 角落 `mmol/L | mg/dL` 分轨切换（切 `mg/dL` 自动切至 `cgm_sensor`，绝不混轴）；
+     - **血压复合录入（`BloodPressureRecorder`）**：收缩压（高压）+ 舒张压（低压）+ 可选脉搏（`bpm`）同卡联动录入，强制 `systolic >= diastolic + 10`、实时联合血压分级标签、一次保存同步写入共享时间戳与确定性派生幂等键（`${idemKey}:sys` / `:dia` / `:hr`），绝不拆页；
+     - **家用血尿酸（`UricAcidRecorder`）**：默认中国家用仪器常用单位 `μmol/L`（角落可切 `mg/dL`，均严格标记 `home_uric_meter` 与医院静脉血 `hospital_lab` 分轨），按档案 `biological_sex` 呈现参考线（女性 `≤360 μmol/L`、男性/成人 `≤420 μmol/L`），采用大号直输 + `step=5` 色带滑块 + 两级精密步进（`-50 / -10 / -1 | 上次值 | +1 / +10 / +50`）；
+     - **体温（`TemperatureRecorder`）**：`35.0–41.0 ℃` 发热分带滑动条 + 部位/退热快捷标签；
+     - **体重（`WeightRecorder`）**：`kg` 步进与滑动混合录入 + 与上次对比趋势提示（绝不误标异常红灯）。
+   - **医院检验清晰路由**：医院抽血化验、彩超与体检单不再占用日常手录入口，提供一键引导至「拍资料」拍照/上传归档。
+3. **快捷记录页 4 Tab 去噪与成对血压趋势曲线（`CaptureVerifyPage.tsx`、`TrendMedChart.tsx`）**：
+   - 顶部采用 **4 Tab**（`记数值 | 记用药 | 拍资料 | 待核对`）将待核对队列从日常速记底部独立；彻底隐藏十六进制幂等键与英文设备 code（底层仍静默携带 `Idempotency-Key`），采用单行紧凑时间选择（`时间：刚刚 ▾`）；完整保留按 `personId` 隔离的 v1/v2 本地记忆与登出全清、`林明渊` 人名冲突阻断及录音同意门禁；
+   - `TrendMedChart.tsx` 在同 `(unit_raw='mmHg', source_device)` 下同时存在 `systolic_bp` 与 `diastolic_bp` 时自动呈现成对双线 **`血压（高压/低压） mmHg`** 曲线与脉压带，其余指标继续严格按 `(metric_code, unit_raw, source_device)` 分轨。
+4. **规范与架构基线文档对齐**：同步更新 [AGENTS.md](../AGENTS.md)、[clients/web/AGENTS.md](../clients/web/AGENTS.md)、[docs/requirements.md](requirements.md) 与 [docs/ui-flows.md](ui-flows.md)。
+
+### 2. 独立只读验证结果（Pass #2 全项通过）
+
+| 检查项 | 运行命令 / 验证范围 | 实际结果 |
+|---|---|---|
+| TypeScript 严格类型检查 | `pnpm --dir clients/web typecheck`（`tsc --noEmit`） | **PASS**（0 错误） |
+| Vite 生产构建 | `pnpm --dir clients/web build`（`vite build`） | **PASS**（`1667` modules，`GLTFLoader` 按需代码拆分 `47.00 kB`，耗时 `4.66s`） |
+| 后端 Go 回归与仓库边界 | `$env:CGO_ENABLED="0"; go test -C server -count=1 ./...` + `git diff server/` + `git diff docs/baseline/` | **PASS**（未缓存全包通过：`api`、`auth`、`compute`、`config`、`storage` 全部 `ok`；`server/` 与 `docs/baseline/` 零改动） |
+| `BodyAtlas3D.tsx` 与 `OverviewPage.tsx` 审计 | 核验 WebGL 降级、零 404 GLB 槽位、GPU/DOM 释放、切人连续挂载与医疗红线 | **PASS**（WebGL 探活与 `webglcontextlost` 平滑降级 `BodyAtlasSvg`；默认零 `human.glb` 请求；完整释放几何体/材质/纹理/渲染器/监听器；切人保持 WebGL 持续挂载且 `safeOverview` 防闪现；`代谢专区` 独立、`no_data` 中性暖灰不标绿） |
+| 5 类自测录入与跨人隔离审计 | 核验 `metricPresets.ts`、`captureMemory.ts`、`VitalRecorders.tsx`、`CaptureVerifyPage.tsx`、`TrendMedChart.tsx` | **PASS**（严格 5 类居家自测、零 `hospital_lab` 手录或水合污染、4 Tab 去噪、零原始幂等键/英文设备 code 暴露、按 `personId` 隔离与登出清 v1/v2 记忆、`林明渊` 拦截保留、成对血压 `mmHg` 曲线守卫） |
+| 全仓零 Emoji 与 Markdown 链接审计 | 正则 `[\U0001F300-\U0001FAFF\u2600-\u27BF]` 扫描全仓 49 个文件（含 6 张 SVG）+ 全仓 13 份 `.md` 相对链接校验 | **PASS**（**0 Emoji 命中**；**76/76 相对链接有效**，0 断链） |
+
+### 3. 独立校验发现并闭环修复记录（Pass #1 -> Pass #2）
+
+首轮独立验证（Pass #1）捕获 7 项边界问题，均已当轮彻底修复并通过二轮总验（Pass #2）：
+1. **切人保持 WebGL 持续挂载（`OverviewPage.tsx`）**：移除 `overviewQuery.isPending` 早返回整页骨架导致 `<BodyAtlas3D>` 卸载重建的问题，改由 `safeOverview`（`person.id` 守卫）仅在侧栏与底栏渲染骨架，切人零重建且零跨人闪现；
+2. **GLTF 外部模型完整释放（`BodyAtlas3D.tsx`）**：在 `loadExternalHumanGlb` 替换材质前释放原材质与纹理，并在 `glbAbort.signal.aborted` 分支主动释放已加载对象树；
+3. **排除 `hospital_lab` 历史水合污染（`VitalRecorders.tsx`）**：所有居家录入器从概览序列水合上次值时显式排除 `hospital_lab`，防止医院检验来源混入居家记录；
+4. **隐藏自定义设备输入原始英文 code（`VitalRecorders.tsx`）**：点击「自定义设备」不再将 `fingerstick_meter` / `home_bp_cuff` 等内部 snake_case 标识填入输入框，保持中文可读设备名回退；
+5. **完善 `touchedRef` 防止后台刷新覆写（`VitalRecorders.tsx`）**：测量时段、部位标签与设备变更均标记 `touchedRef.current = true`，防止后台 `overviewSeries` 刷新重置用户选择；
+6. **新提交生成独立 `Idempotency-Key`（`CaptureVerifyPage.tsx`）**：每次全新提交生成新的幂等键，同时保留 `failed*Draft.idemKey` 专供断网重试横幅复用，彻底消除部分失败或 4xx 后的粘滞 `409` 冲突；
+7. **成对血压曲线 `mmHg` 单位守卫（`TrendMedChart.tsx`）**：仅当 `normalizeUnit(unit_raw) === 'mmhg'` 且共享同一 `source_device` 时配对绘制 `血压（高压/低压） mmHg`，防止非 `mmHg` 序列误用 `mmHg` 阈值。
+
+### 4. 实时预览与待审签说明
+
+- 本地浏览器实时预览当前运行于 `http://127.0.0.1:5173/`，已就绪供用户交互式视觉评审 **3D 半透明人体图谱**（360° 轨道旋转、`正面 / 背面 / 侧面` 快切、部位聚焦与弯曲引导线、独立 `代谢专区`）以及 **5 类分指标定制快捷记录器**与成对血压曲线；
+- Android 真机安装 PWA 与真机单手触控手感仍诚实留待用户真机验收签核，全部通过后进入 **M2 病历与慢病闭环**。
