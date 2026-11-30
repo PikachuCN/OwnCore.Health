@@ -3,6 +3,7 @@ import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   Camera,
   Check,
   CheckCircle2,
@@ -10,18 +11,24 @@ import {
   ChevronUp,
   ClipboardCheck,
   Clock,
+  Droplets,
   Eye,
   FileCheck2,
+  FileText,
   FileUp,
   FileWarning,
+  HeartPulse,
   History,
   Loader2,
   Pill,
   Plus,
+  Scale,
   ShieldAlert,
   SlidersHorizontal,
+  Thermometer,
   Upload,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   useEffect,
@@ -36,7 +43,14 @@ import {
   MedicationPicker,
   type MedicationSelection,
 } from '@/components/MedicationPicker';
-import { MetricRangeSlider } from '@/components/MetricRangeSlider';
+import {
+  BloodGlucoseRecorder,
+  BloodPressureRecorder,
+  TemperatureRecorder,
+  UricAcidRecorder,
+  WeightRecorder,
+  type VitalSubmitRequest,
+} from '@/components/VitalRecorders';
 import {
   AmbientCard,
   Button,
@@ -49,7 +63,6 @@ import {
   OfflineBanner,
   PersonAvatar,
   SectionHeader,
-  SegmentedTabs,
   StatusPill,
 } from '@/components/ui';
 import {
@@ -70,10 +83,12 @@ import {
 import { getPersonRole } from '@/lib/auth';
 import {
   readCaptureMemory,
+  saveBloodPressureMemory,
   saveCaptureTabMemory,
   saveDocumentMemory,
   saveMedicationMemory,
   saveMetricMemory,
+  saveVitalCategoryMemory,
   type CaptureTabMemory,
   type PersonCaptureMemory,
 } from '@/lib/captureMemory';
@@ -86,7 +101,6 @@ import {
   canWriteDoseOrVitals,
   formatBytes,
   formatDateTime,
-  formatShortDate,
   importStatusLabel,
   roleLabel,
   toLocalDatetimeInput,
@@ -94,51 +108,31 @@ import {
   todayDateStr,
 } from '@/lib/format';
 import {
-  METRIC_PRESETS,
-  classifyValue,
-  findPresetForSeries,
-  formatMetricValue,
-  getMetricPresetById,
-  type MetricPreset,
-  type MetricPresetId,
+  HOME_VITAL_CATEGORIES,
+  type HomeVitalCategoryId,
 } from '@/lib/metricPresets';
 import type {
   AttachmentMeta,
   AttributionRole,
-  ContextTag,
   DoseStatus,
   ImportJob,
   MedicationPlan,
-  MetricSeries,
+  Observation,
   PersonWithGrant,
   SourceViewerTarget,
 } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-type VitalTimePreset = 'now' | 'morning' | 'last_evening' | 'custom';
 type DoseTimePreset = 'now' | '30m_ago' | 'last_evening' | 'custom';
 type DoseScalePreset = 'half' | 'standard' | 'one_half' | 'custom';
 
-interface QuickContextOption {
-  value: ContextTag;
-  label: string;
-}
-
-const VITAL_CONTEXT_PILLS: readonly QuickContextOption[] = [
-  { value: 'fasting', label: '空腹' },
-  { value: 'postprandial', label: '餐后' },
-  { value: 'resting', label: '静息' },
-  { value: 'bedtime', label: '睡前' },
-  { value: 'random', label: '随机' },
-  { value: 'unknown', label: '未知' },
-];
-
-const VITAL_TIME_PILLS: readonly { id: VitalTimePreset; label: string }[] = [
-  { id: 'now', label: '刚刚' },
-  { id: 'morning', label: '今早 07:30' },
-  { id: 'last_evening', label: '昨晚 20:00' },
-  { id: 'custom', label: '自定义时间' },
-];
+const HOME_CATEGORY_ICONS: Record<HomeVitalCategoryId, LucideIcon> = {
+  glucose: Droplets,
+  blood_pressure: HeartPulse,
+  uric_acid: Activity,
+  temperature: Thermometer,
+  weight: Scale,
+};
 
 const DOSE_TIME_PILLS: readonly { id: DoseTimePreset; label: string }[] = [
   { id: 'now', label: '刚刚' },
@@ -168,17 +162,11 @@ const DOC_CATEGORY_PILLS: readonly {
   { id: 'self', label: '症状自记', encounterType: 'self_record' },
 ];
 
-interface ObsSubmitDraft {
+interface VitalBatchDraft {
   personId: string;
   personDisplayName: string;
   idemKey: string;
-  preset: MetricPreset;
-  valueNum: number;
-  contextTag: ContextTag;
-  sourceDevice: string;
-  refRangeRaw: string;
-  sampledAtIso: string;
-  notes?: string;
+  request: VitalSubmitRequest;
 }
 
 interface DoseCheckInDraft {
@@ -238,37 +226,6 @@ function frequencyShortLabel(freq?: string | null): string {
   }
 }
 
-function computeVitalTimeIso(
-  preset: VitalTimePreset,
-  customLocal: string,
-): string {
-  const now = new Date();
-  if (preset === 'now') return now.toISOString();
-  if (preset === 'morning') {
-    const d = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      7,
-      30,
-      0,
-    );
-    return d.toISOString();
-  }
-  if (preset === 'last_evening') {
-    const d = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() - 1,
-      20,
-      0,
-      0,
-    );
-    return d.toISOString();
-  }
-  return toRFC3339FromLocalInput(customLocal);
-}
-
 function computeDoseTimeIso(
   preset: DoseTimePreset,
   customLocal: string,
@@ -279,15 +236,14 @@ function computeDoseTimeIso(
     return new Date(now.getTime() - 30 * 60 * 1000).toISOString();
   }
   if (preset === 'last_evening') {
-    const d = new Date(
+    return new Date(
       now.getFullYear(),
       now.getMonth(),
       now.getDate() - 1,
       20,
       0,
       0,
-    );
-    return d.toISOString();
+    ).toISOString();
   }
   return toRFC3339FromLocalInput(customLocal);
 }
@@ -299,99 +255,32 @@ function computeScaledDose(baseDose: string, multiplier: number): string | null 
   return String(scaled);
 }
 
-function findLatestOverviewPoint(
-  seriesList: MetricSeries[] | undefined,
-  preset: MetricPreset,
-): {
-  value: number;
-  sampledAt: string;
-  contextTag: ContextTag;
-  sourceDevice: string;
-} | null {
-  if (!seriesList || seriesList.length === 0) return null;
-  let best: {
-    value: number;
-    sampledAt: string;
-    ts: number;
-    contextTag: ContextTag;
-    sourceDevice: string;
-  } | null = null;
-
-  for (const s of seriesList) {
-    const matched = findPresetForSeries(
-      s.metric_code,
-      s.unit_raw,
-      s.source_device,
-    );
-    if (!matched || matched.id !== preset.id) continue;
-    for (const pt of s.points) {
-      if (pt.value_num === null || !Number.isFinite(pt.value_num)) continue;
-      const ts = new Date(pt.sampled_at).getTime();
-      const safeTs = Number.isFinite(ts) ? ts : 0;
-      if (!best || safeTs >= best.ts) {
-        best = {
-          value: pt.value_num,
-          sampledAt: pt.sampled_at,
-          ts: safeTs,
-          contextTag: pt.context_tag,
-          sourceDevice: s.source_device,
-        };
-      }
-    }
-  }
-
-  return best
-    ? {
-        value: best.value,
-        sampledAt: best.sampledAt,
-        contextTag: best.contextTag,
-        sourceDevice: best.sourceDevice,
-      }
-    : null;
-}
-
-function resolvePresetSeed(
-  preset: MetricPreset,
+function categoryHasMemory(
   memory: PersonCaptureMemory,
-  seriesList?: MetricSeries[],
-): {
-  value: number;
-  previousValue: number | null;
-  previousLabel: string | null;
-  contextTag: ContextTag;
-  sourceDevice: string;
-} {
-  const memEntry = memory.lastMetrics[preset.id];
-  if (memEntry && Number.isFinite(memEntry.value)) {
-    return {
-      value: memEntry.value,
-      previousValue: memEntry.value,
-      previousLabel: memEntry.savedAt
-        ? formatShortDate(memEntry.savedAt)
-        : '上次录入',
-      contextTag: memEntry.contextTag ?? preset.default_context,
-      sourceDevice: memEntry.sourceDevice || preset.source_device,
-    };
+  categoryId: HomeVitalCategoryId,
+): boolean {
+  switch (categoryId) {
+    case 'glucose':
+      return Boolean(
+        memory.lastMetrics['glucose_fingerstick'] ||
+          memory.lastMetrics['glucose_cgm'],
+      );
+    case 'blood_pressure':
+      return Boolean(
+        memory.lastBloodPressure ||
+          memory.lastMetrics['bp_sys'] ||
+          memory.lastMetrics['bp_dia'],
+      );
+    case 'uric_acid':
+      return Boolean(
+        memory.lastMetrics['uric_acid_home_umol'] ||
+          memory.lastMetrics['uric_acid_home'],
+      );
+    case 'temperature':
+      return Boolean(memory.lastMetrics['temperature']);
+    case 'weight':
+      return Boolean(memory.lastMetrics['weight']);
   }
-
-  const latestPt = findLatestOverviewPoint(seriesList, preset);
-  if (latestPt) {
-    return {
-      value: latestPt.value,
-      previousValue: latestPt.value,
-      previousLabel: formatShortDate(latestPt.sampledAt),
-      contextTag: latestPt.contextTag || preset.default_context,
-      sourceDevice: latestPt.sourceDevice || preset.source_device,
-    };
-  }
-
-  return {
-    value: preset.defaultValue,
-    previousValue: null,
-    previousLabel: null,
-    contextTag: preset.default_context,
-    sourceDevice: preset.source_device,
-  };
 }
 
 function parseCandidatePayload(job: ImportJob): Record<string, unknown> {
@@ -494,7 +383,7 @@ function InlineAttachmentPreview({
       {loading && (
         <div className="flex h-36 items-center justify-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin text-accent-lavender" />
-          <span>鉴权拉取原件预览...</span>
+          <span>正在安全加载私有原件...</span>
         </div>
       )}
 
@@ -520,7 +409,7 @@ function InlineAttachmentPreview({
             </pre>
           ) : (
             <p className="rounded-xl border border-border bg-surface-subtle/60 p-3 text-xs text-muted-foreground">
-              已安全加密/私存原件，点击「放大原件」可下载查看。
+              原件已私存保护，点击「放大原件」可查看完整文件。
             </p>
           )}
         </>
@@ -540,7 +429,6 @@ export function CaptureVerifyPage({
   const role = getPersonRole(person);
   const canManage = canManagePerson(role);
   const canWrite = canWriteDoseOrVitals(role);
-  const verifySectionRef = useRef<HTMLDivElement | null>(null);
   const personIdRef = useRef(person.id);
   personIdRef.current = person.id;
 
@@ -551,19 +439,16 @@ export function CaptureVerifyPage({
   const [mode, setMode] = useState<CaptureTabMemory>(
     () => readCaptureMemory(person.id).lastTab ?? 'vital',
   );
-
-  // Persistent Idempotency-Keys per draft (reused on retry after offline/network error!)
-  const [obsIdemKey, setObsIdemKey] = useState<string>(createIdempotencyKey);
-  const [doseIdemKey, setDoseIdemKey] = useState<string>(createIdempotencyKey);
-  const [planIdemKey, setPlanIdemKey] = useState<string>(createIdempotencyKey);
-  const [planDoseIdemKey, setPlanDoseIdemKey] = useState<string>(
-    createIdempotencyKey,
+  const [vitalCategory, setVitalCategory] = useState<HomeVitalCategoryId>(
+    () => readCaptureMemory(person.id).lastVitalCategory ?? 'glucose',
   );
-  const [docIdemKey, setDocIdemKey] = useState<string>(createIdempotencyKey);
+  const [vitalResetSignal, setVitalResetSignal] = useState(0);
 
   // Saved failed drafts for honest offline idempotent retry
-  const [failedObsDraft, setFailedObsDraft] =
-    useState<ObsSubmitDraft | null>(null);
+  // Each new submission generates a fresh Idempotency-Key (avoiding sticky 409 conflicts on new timestamps/edits),
+  // while failed*Draft preserves the exact failed draft + Idempotency-Key so OfflineBanner retries stay strictly idempotent.
+  const [failedVitalDraft, setFailedVitalDraft] =
+    useState<VitalBatchDraft | null>(null);
   const [failedDoseDraft, setFailedDoseDraft] =
     useState<DoseCheckInDraft | null>(null);
   const [failedPlanDraft, setFailedPlanDraft] =
@@ -576,40 +461,9 @@ export function CaptureVerifyPage({
     title?: string;
     text: string;
     retryTarget?: 'vital' | 'dose' | 'plan' | 'document';
+    actionLabel?: string;
+    onAction?: () => void;
   } | null>(null);
-
-  // --- Mode A: 记数值 (Color-Zoned Slider + Per-Person Last-Value Memory) ---
-  const initialPreset = useMemo(
-    () =>
-      getMetricPresetById(readCaptureMemory(person.id).lastMetricPresetId) ??
-      METRIC_PRESETS[0]!,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
-  const [presetId, setPresetId] = useState<MetricPresetId>(initialPreset.id);
-  const [obsNumValue, setObsNumValue] = useState<number>(() => {
-    const seed = resolvePresetSeed(initialPreset, readCaptureMemory(person.id));
-    return seed.value;
-  });
-  const [obsContext, setObsContext] = useState<ContextTag>(() => {
-    const seed = resolvePresetSeed(initialPreset, readCaptureMemory(person.id));
-    return seed.contextTag;
-  });
-  const [obsDevice, setObsDevice] = useState<string>(() => {
-    const seed = resolvePresetSeed(initialPreset, readCaptureMemory(person.id));
-    return seed.sourceDevice;
-  });
-  const [obsRefRange, setObsRefRange] = useState<string>(
-    initialPreset.ref_range_raw,
-  );
-  const [vitalTimePreset, setVitalTimePreset] =
-    useState<VitalTimePreset>('now');
-  const [obsCustomTime, setObsCustomTime] = useState<string>(() =>
-    toLocalDatetimeInput(),
-  );
-  const [obsNotes, setObsNotes] = useState('');
-  const [vitalMoreOpen, setVitalMoreOpen] = useState(false);
-  const vitalTouchedRef = useRef(false);
 
   // --- Mode B: 记用药 (1-Tap Active Meds + Built-In 32-Drug MedicationPicker) ---
   const [expandedPlanId, setExpandedPlanId] = useState<string | null>(null);
@@ -659,7 +513,7 @@ export function CaptureVerifyPage({
   const [docAudioConsent, setDocAudioConsent] = useState(false);
   const [docMoreOpen, setDocMoreOpen] = useState(false);
 
-  // --- Source Verification Queue ---
+  // --- Mode D: 待核对 (Source Verification Queue) ---
   const [showAllJobs, setShowAllJobs] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [confirmTitle, setConfirmTitle] = useState('');
@@ -694,7 +548,7 @@ export function CaptureVerifyPage({
     queryFn: ({ signal }) => listMedicationPlans(person.id, signal),
   });
 
-  // Strictly person-scoped capture memory (never reads previous person's memory during person switch)
+  // Strictly person-scoped capture memory (never leaks previous person's memory during person switch)
   const scopedMem = useMemo(
     () =>
       captureMem.personId === person.id
@@ -703,47 +557,27 @@ export function CaptureVerifyPage({
     [captureMem, person.id],
   );
 
-  const activePreset = useMemo(
-    () => getMetricPresetById(presetId) ?? METRIC_PRESETS[0]!,
-    [presetId],
-  );
-
   // Guard overview series strictly to current person.id to prevent cross-person leakage
   const safeOverviewSeries = useMemo(() => {
-    if (
-      !overviewQuery.data ||
-      overviewQuery.data.person.id !== person.id
-    ) {
+    if (!overviewQuery.data || overviewQuery.data.person.id !== person.id) {
       return undefined;
     }
     return overviewQuery.data.metric_series;
   }, [overviewQuery.data, person.id]);
 
-  // Reset per-person state & load this person's isolated capture memory whenever person switches
+  // Reset per-person state & load isolated capture memory whenever person switches
   useEffect(() => {
     const mem = readCaptureMemory(person.id);
     setCaptureMem(mem);
     setMode(mem.lastTab ?? 'vital');
-
-    const nextPreset =
-      getMetricPresetById(mem.lastMetricPresetId) ?? METRIC_PRESETS[0]!;
-    setPresetId(nextPreset.id);
-    const seed = resolvePresetSeed(nextPreset, mem);
-    setObsNumValue(seed.value);
-    setObsContext(seed.contextTag);
-    setObsDevice(seed.sourceDevice);
-    setObsRefRange(nextPreset.ref_range_raw);
-    setVitalTimePreset('now');
-    setObsCustomTime(toLocalDatetimeInput());
-    setObsNotes('');
-    setVitalMoreOpen(false);
-    vitalTouchedRef.current = false;
+    setVitalCategory(mem.lastVitalCategory ?? 'glucose');
+    setVitalResetSignal(0);
 
     setExpandedPlanId(null);
     setActiveCheckInPlanId(null);
     setPickedMed(null);
     setPickedMoreOpen(false);
-    setFailedObsDraft(null);
+    setFailedVitalDraft(null);
     setFailedDoseDraft(null);
     setFailedPlanDraft(null);
     setFailedDocDraft(null);
@@ -766,36 +600,7 @@ export function CaptureVerifyPage({
     setAckNameMismatch(false);
     setVerifyFeedback(null);
     setCaptureBanner(null);
-
-    setObsIdemKey(createIdempotencyKey());
-    setDoseIdemKey(createIdempotencyKey());
-    setPlanIdemKey(createIdempotencyKey());
-    setPlanDoseIdemKey(createIdempotencyKey());
-    setDocIdemKey(createIdempotencyKey());
   }, [person.id]);
-
-  // If no local memory exists yet for current preset, hydrate from overview's latest point once loaded
-  useEffect(() => {
-    // Guard against stale captureMem / activePreset on the exact render commit where person.id switches
-    if (captureMem.personId !== person.id) return;
-    if (vitalTouchedRef.current) return;
-    if (scopedMem.lastMetrics[activePreset.id]) return;
-    const latestPt = findLatestOverviewPoint(safeOverviewSeries, activePreset);
-    if (!latestPt) return;
-    setObsNumValue(latestPt.value);
-    setObsContext(latestPt.contextTag || activePreset.default_context);
-    setObsDevice(latestPt.sourceDevice || activePreset.source_device);
-  }, [person.id, captureMem.personId, safeOverviewSeries, activePreset, scopedMem]);
-
-  const currentSeed = useMemo(
-    () => resolvePresetSeed(activePreset, scopedMem, safeOverviewSeries),
-    [activePreset, scopedMem, safeOverviewSeries],
-  );
-
-  const liveClassification = useMemo(
-    () => classifyValue(activePreset, obsNumValue),
-    [activePreset, obsNumValue],
-  );
 
   const allPlans = useMemo(
     () => medPlansQuery.data?.items ?? [],
@@ -874,20 +679,11 @@ export function CaptureVerifyPage({
     setCaptureMem(updated);
   }
 
-  function handleMetricPresetSelect(nextPreset: MetricPreset) {
-    setPresetId(nextPreset.id);
-    vitalTouchedRef.current = false;
-    const seed = resolvePresetSeed(
-      nextPreset,
-      scopedMem,
-      safeOverviewSeries,
-    );
-    setObsNumValue(seed.value);
-    setObsContext(seed.contextTag);
-    setObsDevice(seed.sourceDevice);
-    setObsRefRange(nextPreset.ref_range_raw);
+  function handleVitalCategorySelect(nextCategory: HomeVitalCategoryId) {
+    setVitalCategory(nextCategory);
     setCaptureBanner(null);
-    setObsIdemKey(createIdempotencyKey());
+    const updated = saveVitalCategoryMemory(person.id, nextCategory);
+    setCaptureMem(updated);
   }
 
   function openPlanAdjust(plan: MedicationPlan) {
@@ -917,8 +713,6 @@ export function CaptureVerifyPage({
     setPickedInstructions(selection.instructions || '');
     setPickedPrescriber(selection.existing_plan?.prescriber_name || '');
     setPickedMoreOpen(false);
-    setPlanIdemKey(createIdempotencyKey());
-    setPlanDoseIdemKey(createIdempotencyKey());
     setCaptureBanner(null);
   }
 
@@ -928,7 +722,6 @@ export function CaptureVerifyPage({
     if (file && !docTitleTouched && !docTitle.trim()) {
       setDocTitle(file.name.replace(/\.[^.]+$/, ''));
     }
-    setDocIdemKey(createIdempotencyKey());
   }
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
@@ -955,76 +748,79 @@ export function CaptureVerifyPage({
     }
   }
 
-  // --- Mutations (all capture immutable submitted personId & fields to guarantee zero cross-person leaks) ---
+  // --- Mutations (strictly bound to submitted personId to prevent cross-person leaks) ---
 
-  const obsMutation = useMutation({
-    mutationFn: async (draft: ObsSubmitDraft) => {
-      const formattedVal = formatMetricValue(draft.preset, draft.valueNum);
-      const cls = classifyValue(draft.preset, draft.valueNum);
-      return createObservation(
-        draft.personId,
-        {
-          category: draft.preset.category,
-          metric_code: draft.preset.metric_code,
-          metric_name: draft.preset.metric_name,
-          body_region: draft.preset.body_region,
-          value_raw: formattedVal,
-          value_num: draft.valueNum,
-          unit_raw: draft.preset.unit_raw,
-          ref_range_raw: draft.refRangeRaw,
-          abnormal_flag: cls.abnormal_flag,
-          sampled_at: draft.sampledAtIso,
-          sampled_tz:
-            Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
-          source_device: draft.sourceDevice,
-          context_tag: draft.contextTag,
-          occurred_at: draft.sampledAtIso,
-          notes: draft.notes,
-        },
-        draft.idemKey,
-      );
+  const vitalBatchMutation = useMutation({
+    mutationFn: async (draft: VitalBatchDraft): Promise<Observation[]> => {
+      const results: Observation[] = [];
+      for (const item of draft.request.observations) {
+        const key = item.keySuffix
+          ? `${draft.idemKey}:${item.keySuffix}`
+          : draft.idemKey;
+        const created = await createObservation(
+          draft.personId,
+          item.payload,
+          key,
+        );
+        results.push(created);
+      }
+      return results;
     },
-    onSuccess: (created, draft) => {
-      const targetPersonId = created.person_id || draft.personId;
+    onSuccess: (createdList, draft) => {
+      const targetPersonId = createdList[0]?.person_id || draft.personId;
       void queryClient.invalidateQueries({
         queryKey: ['person', targetPersonId],
       });
-      const savedMem = saveMetricMemory(targetPersonId, {
-        presetId: draft.preset.id,
-        value: draft.valueNum,
-        contextTag: draft.contextTag,
-        sourceDevice: draft.sourceDevice,
-        unitRaw: draft.preset.unit_raw,
-        lastTab: 'vital',
-      });
+
+      const memUpdate = draft.request.memoryUpdate;
+      const savedMem =
+        memUpdate.kind === 'blood_pressure'
+          ? saveBloodPressureMemory(targetPersonId, {
+              systolic: memUpdate.systolic,
+              diastolic: memUpdate.diastolic,
+              heartRate: memUpdate.heartRate,
+              includeHeartRate: memUpdate.includeHeartRate,
+              contextTag: memUpdate.contextTag,
+              sourceDevice: memUpdate.sourceDevice,
+              lastTab: 'vital',
+            })
+          : saveMetricMemory(targetPersonId, {
+              presetId: memUpdate.presetId,
+              category: memUpdate.category,
+              value: memUpdate.value,
+              contextTag: memUpdate.contextTag,
+              sourceDevice: memUpdate.sourceDevice,
+              unitRaw: memUpdate.unitRaw,
+              glucoseUnit: memUpdate.glucoseUnit,
+              uricAcidUnit: memUpdate.uricAcidUnit,
+              lastTab: 'vital',
+            });
+
       if (targetPersonId !== personIdRef.current) return;
       setCaptureMem(savedMem);
-      setFailedObsDraft(null);
-      setObsIdemKey(createIdempotencyKey());
-      setObsNotes('');
-      setVitalTimePreset('now');
-      vitalTouchedRef.current = false;
+      setFailedVitalDraft(null);
+      setVitalResetSignal((n) => n + 1);
       setCaptureBanner({
         tone: 'success',
-        title: '指标读数已保存',
-        text: `已为「${draft.personDisplayName}」记录 ${created.metric_name} ${created.value_raw} ${created.unit_raw}，并按原单位分轨更新趋势图。下次打开将自动记忆本次数值。`,
+        title: '记录已保存',
+        text: `已为「${draft.personDisplayName}」保存 ${draft.request.summaryText}，并已同步更新「概况」趋势曲线。`,
       });
     },
     onError: (err: unknown, draft) => {
       if (draft.personId !== personIdRef.current) return;
       if (err instanceof ApiError && err.isNetworkError) {
-        // Keep exact obsIdemKey & draft so retry is strictly idempotent!
-        setFailedObsDraft(draft);
+        // Keep exact obsIdemKey & draft so retry replays identical deterministic keys without duplicates
+        setFailedVitalDraft(draft);
         setCaptureBanner({
           tone: 'offline',
           title: '未上传：无法连接本地 healthd',
-          text: `已保留当前数值与幂等键（${draft.idemKey.slice(0, 8)}...），网络恢复后点击重试不会重复入库。`,
+          text: '已保留当前测量数值，网络恢复后点击重试可安全保存且不会重复记录。',
           retryTarget: 'vital',
         });
       } else {
         setCaptureBanner({
           tone: 'error',
-          text: err instanceof ApiError ? err.message : '保存指标读数失败。',
+          text: err instanceof ApiError ? err.message : '保存测量读数失败，请重试。',
         });
       }
     },
@@ -1060,7 +856,6 @@ export function CaptureVerifyPage({
       });
       if (targetPersonId !== personIdRef.current) return;
       setCaptureMem(savedMem);
-      setDoseIdemKey(createIdempotencyKey());
       setFailedDoseDraft(null);
       setActiveCheckInPlanId(null);
       setExpandedPlanId(null);
@@ -1094,7 +889,7 @@ export function CaptureVerifyPage({
         setCaptureBanner({
           tone: 'offline',
           title: '未上传：无法连接本地 healthd',
-          text: `已保留「${draft.plan.medication_name}」本次打卡与幂等键（${draft.idemKey.slice(0, 8)}...），恢复连接后可安全重试。`,
+          text: `已保留「${draft.plan.medication_name}」本次打卡草稿，恢复连接后点击重试不会重复记录。`,
           retryTarget: 'dose',
         });
       } else {
@@ -1154,8 +949,6 @@ export function CaptureVerifyPage({
       });
       if (targetPersonId !== personIdRef.current) return;
       setCaptureMem(savedMem);
-      setPlanIdemKey(createIdempotencyKey());
-      setPlanDoseIdemKey(createIdempotencyKey());
       setFailedPlanDraft(null);
       setPickedMed(null);
       setPickedMoreOpen(false);
@@ -1176,7 +969,7 @@ export function CaptureVerifyPage({
         setCaptureBanner({
           tone: 'offline',
           title: '未上传：无法连接本地 healthd',
-          text: `已保留「${draft.medication_name}」用药草稿与幂等键（${draft.planIdemKey.slice(0, 8)}...），网络恢复后点击重试不会重复建档。`,
+          text: `已保留「${draft.medication_name}」用药草稿，网络恢复后点击重试不会重复建档。`,
           retryTarget: 'plan',
         });
       } else {
@@ -1250,12 +1043,11 @@ export function CaptureVerifyPage({
       const savedMem = saveDocumentMemory(targetPersonId, {
         bodyRegion: draft.bodyRegion,
         encounterType: draft.encounterType,
-        lastTab: 'document',
+        lastTab: res.import_job.name_mismatch_detected ? 'verify' : 'document',
       });
       if (targetPersonId !== personIdRef.current) return;
       setCaptureMem(savedMem);
       setFailedDocDraft(null);
-      setDocIdemKey(createIdempotencyKey());
       setDocFile(null);
       setDocTitle('');
       setDocTitleTouched(false);
@@ -1267,36 +1059,38 @@ export function CaptureVerifyPage({
       if (res.duplicate_in_person) {
         setCaptureBanner({
           tone: 'warning',
-          title: '当前档案已存在相同原件（按人去重已跳过）',
+          title: '当前档案已存在相同原件（已自动跳过重复上传）',
           text:
             res.message ||
-            `「${draft.personDisplayName}」档案中已存在相同 SHA-256 摘要的原件，已标记为同档案重复跳过，未重复写入。`,
+            `「${draft.personDisplayName}」档案中已存有完全相同的原件，未重复写入。`,
         });
       } else if (res.import_job.name_mismatch_detected) {
         setSelectedJobId(res.import_job.id);
+        setMode('verify');
         setCaptureBanner({
           tone: 'warning',
-          title: '已入队待人工核对（检测到原件姓名不一致）',
-          text: `原件姓名「${res.import_job.extracted_patient_name ?? ''}」与当前档案「${draft.personDisplayName}」不符，系统已阻断自动发布，请在下方核对队列中人工确认。`,
+          title: '检测到原件姓名与当前档案不一致，已拦截待人工核对',
+          text: `原件姓名「${res.import_job.extracted_patient_name ?? ''}」与「${draft.personDisplayName}」不符，已为你跳转至「待核对」核对确认。`,
         });
       } else {
         setSelectedJobId(res.import_job.id);
         setCaptureBanner({
           tone: 'success',
-          title: '原件/资料已进入待核对队列',
-          text: `已安全保存至「${draft.personDisplayName}」私有空间，请在下方原件核对队列完成人工确认发布。`,
+          title: '原件已安全保存并进入「待核对」',
+          text: `已保存至「${draft.personDisplayName}」私有空间，可继续拍照，或前往「待核对」人工确认发布。`,
+          actionLabel: '去「待核对」确认',
+          onAction: () => handleTabChange('verify'),
         });
       }
     },
     onError: (err: unknown, draft) => {
       if (draft.personId !== personIdRef.current) return;
       if (err instanceof ApiError && err.isNetworkError) {
-        // Keep exact same docIdemKey & draft so retry is strictly idempotent!
         setFailedDocDraft(draft);
         setCaptureBanner({
           tone: 'offline',
           title: '未上传：无法连接本地 healthd',
-          text: `已保留当前表单与幂等键（${draft.idemKey.slice(0, 8)}...），网络恢复后点击重试可安全提交且不会重复入库。`,
+          text: '已保留当前资料与附件草稿，网络恢复后点击重试可安全提交且不会重复入库。',
           retryTarget: 'document',
         });
       } else if (err instanceof ApiError) {
@@ -1349,7 +1143,7 @@ export function CaptureVerifyPage({
       if (targetPersonId !== personIdRef.current) return;
       setVerifyFeedback({
         tone: 'success',
-        text: `已人工确认并发布正式记录${res.source_ref ? `（溯源锚点 ${res.source_ref.id}）` : ''}，原件与历史版本已完整保留。`,
+        text: '已人工确认并发布为正式健康记录，原件溯源定位与历史版本已完整保留。',
       });
     },
     onError: (err: unknown, job) => {
@@ -1362,6 +1156,17 @@ export function CaptureVerifyPage({
   });
 
   // --- Action Triggers ---
+
+  function handleVitalSubmit(request: VitalSubmitRequest) {
+    if (!canWrite) return;
+    setFailedVitalDraft(null);
+    vitalBatchMutation.mutate({
+      personId: person.id,
+      personDisplayName: person.display_name,
+      idemKey: createIdempotencyKey(),
+      request,
+    });
+  }
 
   function triggerQuickDose(plan: MedicationPlan, status: DoseStatus) {
     if (!canWrite || doseMutation.isPending) return;
@@ -1376,9 +1181,11 @@ export function CaptureVerifyPage({
 
     if (isExpanded) {
       if (doseScale === 'half') {
-        resolvedAmount = computeScaledDose(plan.dose_amount, 0.5) ?? plan.dose_amount;
+        resolvedAmount =
+          computeScaledDose(plan.dose_amount, 0.5) ?? plan.dose_amount;
       } else if (doseScale === 'one_half') {
-        resolvedAmount = computeScaledDose(plan.dose_amount, 1.5) ?? plan.dose_amount;
+        resolvedAmount =
+          computeScaledDose(plan.dose_amount, 1.5) ?? plan.dose_amount;
       } else if (doseScale === 'custom') {
         resolvedAmount = doseCustomAmount.trim() || plan.dose_amount;
         resolvedUnit = doseCustomUnit.trim() || plan.dose_unit;
@@ -1389,9 +1196,10 @@ export function CaptureVerifyPage({
       notes = doseAdjustNotes.trim() || undefined;
     }
 
+    setFailedDoseDraft(null);
     doseMutation.mutate({
       personId: person.id,
-      idemKey: doseIdemKey,
+      idemKey: createIdempotencyKey(),
       plan,
       status,
       actualTimeIso: resolvedTimeIso,
@@ -1410,10 +1218,11 @@ export function CaptureVerifyPage({
       });
       return;
     }
+    setFailedPlanDraft(null);
     createPlanMutation.mutate({
       personId: person.id,
-      planIdemKey,
-      doseIdemKey: planDoseIdemKey,
+      planIdemKey: createIdempotencyKey(),
+      doseIdemKey: createIdempotencyKey(),
       medication_name: pickedMed.medication_name,
       dose_amount: pickedDoseAmount.trim(),
       dose_unit: pickedDoseUnit.trim(),
@@ -1425,32 +1234,11 @@ export function CaptureVerifyPage({
     });
   }
 
-  function buildObsDraft(): ObsSubmitDraft {
-    return {
-      personId: person.id,
-      personDisplayName: person.display_name,
-      idemKey: obsIdemKey,
-      preset: activePreset,
-      valueNum: obsNumValue,
-      contextTag: obsContext,
-      sourceDevice: obsDevice.trim() || activePreset.source_device,
-      refRangeRaw: obsRefRange.trim(),
-      sampledAtIso: computeVitalTimeIso(vitalTimePreset, obsCustomTime),
-      notes: obsNotes.trim() || undefined,
-    };
-  }
-
-  function handleVitalSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!canWrite) return;
-    obsMutation.mutate(buildObsDraft());
-  }
-
   function buildDocDraft(): DocSubmitDraft {
     return {
       personId: person.id,
       personDisplayName: person.display_name,
-      idemKey: docIdemKey,
+      idemKey: createIdempotencyKey(),
       file: docFile,
       title: docTitle,
       categoryId: docCategoryId,
@@ -1481,6 +1269,7 @@ export function CaptureVerifyPage({
       });
       return;
     }
+    setFailedDocDraft(null);
     docMutation.mutate(buildDocDraft());
   }
 
@@ -1488,13 +1277,35 @@ export function CaptureVerifyPage({
     Boolean(selectedEntry?.import_job.name_mismatch_detected) &&
     !ackNameMismatch;
 
-  const formattedObsVal = formatMetricValue(activePreset, obsNumValue);
+  const tabs: readonly {
+    value: CaptureTabMemory;
+    label: string;
+    icon: LucideIcon;
+    badge?: number;
+    amberBadge?: boolean;
+  }[] = [
+    { value: 'vital', label: '记数值', icon: Activity },
+    {
+      value: 'dose',
+      label: '记用药',
+      icon: Pill,
+      badge: sortedActivePlans.length > 0 ? sortedActivePlans.length : undefined,
+    },
+    { value: 'document', label: '拍资料', icon: Camera },
+    {
+      value: 'verify',
+      label: '待核对',
+      icon: ClipboardCheck,
+      badge: pendingJobs.length > 0 ? pendingJobs.length : undefined,
+      amberBadge: pendingJobs.length > 0,
+    },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Top Editorial Header + Clean 3-Mode Segmented Switcher */}
+    <div className="space-y-5">
+      {/* Top Editorial Header + Clean 4-Tab Segmented Switcher */}
       <Card className="p-4 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <PersonAvatar
               name={person.display_name}
@@ -1513,46 +1324,71 @@ export function CaptureVerifyPage({
                 />
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                滑动记数值、一键打服用、拍照即入队；弱网保留草稿与幂等键安全重试。
+                日常居家自测滑一滑秒记、常用药一键打卡、医院报告拍照归档。
               </p>
             </div>
           </div>
 
-          {pendingJobs.length > 0 && (
+          {pendingJobs.length > 0 && mode !== 'verify' && (
             <button
               type="button"
-              onClick={() =>
-                verifySectionRef.current?.scrollIntoView({ behavior: 'smooth' })
-              }
+              onClick={() => handleTabChange('verify')}
               className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border border-warning-border bg-warning-surface px-3 py-1.5 text-xs font-medium text-warning whitespace-nowrap transition-opacity hover:opacity-90 sm:self-center"
             >
               <AlertTriangle className="h-3.5 w-3.5 stroke-[1.6]" />
               <span className="tabular-nums">待核对原件 {pendingJobs.length}</span>
+              <ArrowRight className="h-3 w-3 stroke-[1.75]" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        {/* Clean Segmented Tabs: 记数值 | 记用药 | 拍资料 */}
+        {/* Clean 4-Tab Segmented Switcher: 记数值 | 记用药 | 拍资料 | 待核对 */}
         <div className="mt-4">
-          <SegmentedTabs<CaptureTabMemory>
-            ariaLabel="快捷录入模式"
-            fullWidth
-            value={mode}
-            onChange={handleTabChange}
-            options={[
-              { value: 'vital', label: '记数值', icon: Activity },
-              {
-                value: 'dose',
-                label: '记用药',
-                icon: Pill,
-                badge:
-                  sortedActivePlans.length > 0
-                    ? sortedActivePlans.length
-                    : undefined,
-              },
-              { value: 'document', label: '拍资料', icon: Camera },
-            ]}
-          />
+          <div
+            role="tablist"
+            aria-label="随手记与原件核对模式"
+            className="flex w-full items-center gap-0.5 rounded-full border border-border/90 bg-surface-subtle p-1"
+          >
+            {tabs.map((tab) => {
+              const active = mode === tab.value;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleTabChange(tab.value)}
+                  className={cn(
+                    'inline-flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-xs font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:gap-1.5 sm:px-3.5 sm:text-[13px]',
+                    active
+                      ? 'bg-card text-foreground shadow-[0_2px_10px_-2px_rgba(28,25,42,0.14)] dark:shadow-[0_2px_10px_-2px_rgba(0,0,0,0.5)]'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icon
+                    className="hidden h-3.5 w-3.5 shrink-0 stroke-[1.6] min-[380px]:inline-block"
+                    aria-hidden="true"
+                  />
+                  <span className="whitespace-nowrap">{tab.label}</span>
+                  {tab.badge !== undefined && (
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums',
+                        tab.amberBadge
+                          ? 'border border-warning-border bg-warning-surface text-warning'
+                          : active
+                            ? 'bg-surface-subtle text-foreground'
+                            : 'bg-card/70 text-muted-foreground',
+                      )}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Honest Feedback / Offline Banner */}
@@ -1563,8 +1399,8 @@ export function CaptureVerifyPage({
                 title={captureBanner.title}
                 message={captureBanner.text}
                 onRetry={() => {
-                  if (captureBanner.retryTarget === 'vital') {
-                    obsMutation.mutate(failedObsDraft ?? buildObsDraft());
+                  if (captureBanner.retryTarget === 'vital' && failedVitalDraft) {
+                    vitalBatchMutation.mutate(failedVitalDraft);
                   } else if (
                     captureBanner.retryTarget === 'dose' &&
                     failedDoseDraft
@@ -1580,266 +1416,212 @@ export function CaptureVerifyPage({
                   }
                 }}
                 retrying={
-                  obsMutation.isPending ||
+                  vitalBatchMutation.isPending ||
                   doseMutation.isPending ||
                   createPlanMutation.isPending ||
                   docMutation.isPending
                 }
               />
             ) : (
-              <InlineAlert
-                tone={captureBanner.tone}
-                title={captureBanner.title}
-                message={captureBanner.text}
-              />
+              <div className="space-y-2">
+                <InlineAlert
+                  tone={captureBanner.tone}
+                  title={captureBanner.title}
+                  message={captureBanner.text}
+                />
+                {captureBanner.actionLabel && captureBanner.onAction && (
+                  <div className="flex justify-end">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={captureBanner.onAction}
+                    >
+                      <span>{captureBanner.actionLabel}</span>
+                      <ArrowRight className="h-3.5 w-3.5 stroke-[1.75]" />
+                    </Button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}
       </Card>
 
       {/* ================================================================= */}
-      {/* MODE A: 记数值 — 2-Second Color-Zoned Slider + Per-Person Memory  */}
+      {/* MODE A: 记数值 — 5 Everyday Home Self-Measurement Categories ONLY  */}
       {/* ================================================================= */}
       {mode === 'vital' && (
-        <form onSubmit={handleVitalSubmit} className="space-y-4">
+        <div className="space-y-4">
           {!canWrite && (
             <InlineAlert
               tone="info"
-              message="当前角色为只读权限，无法为该档案录入新的指标读数。"
+              message="当前角色为只读权限，无法为该档案录入新的自测读数。"
             />
           )}
 
-          {/* Horizontal Clean Pill Strip of the 9 METRIC_PRESETS */}
+          {/* 5 Curated Home Self-Measurement Cards */}
           <div
-            className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-5"
             role="radiogroup"
-            aria-label="选择体征或检验指标"
+            aria-label="选择日常居家自测项目"
           >
-            {METRIC_PRESETS.map((preset) => {
-              const selected = preset.id === activePreset.id;
-              const hasMem = Boolean(scopedMem.lastMetrics[preset.id]);
+            {HOME_VITAL_CATEGORIES.map((cat, idx) => {
+              const selected = vitalCategory === cat.id;
+              const Icon = HOME_CATEGORY_ICONS[cat.id];
+              const hasMem = categoryHasMemory(scopedMem, cat.id);
+              const isLastOddMobile =
+                idx === HOME_VITAL_CATEGORIES.length - 1;
+
               return (
                 <button
-                  key={preset.id}
+                  key={cat.id}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => handleMetricPresetSelect(preset)}
+                  onClick={() => handleVitalCategorySelect(cat.id)}
                   className={cn(
-                    'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-all',
+                    'group relative flex flex-col items-start justify-between rounded-2xl border p-3 text-left transition-all',
+                    isLastOddMobile && 'col-span-2 sm:col-span-1',
                     selected
-                      ? 'border-primary bg-primary text-primary-foreground shadow-[0_6px_16px_-8px_rgba(35,30,48,0.55)]'
-                      : 'border-border bg-card text-foreground hover:border-accent-coral-border hover:bg-accent-coral-soft/45',
+                      ? 'border-primary bg-primary text-primary-foreground shadow-[0_8px_18px_-10px_rgba(35,30,48,0.55)]'
+                      : 'border-border bg-card text-foreground hover:border-accent-coral-border hover:bg-accent-coral-soft/35',
                   )}
                 >
-                  <span>{preset.shortLabel}</span>
+                  <div className="flex w-full items-center justify-between gap-1.5">
+                    <span
+                      className={cn(
+                        'flex h-7 w-7 items-center justify-center rounded-full border transition-colors',
+                        selected
+                          ? 'border-primary-foreground/20 bg-primary-foreground/12 text-primary-foreground'
+                          : 'border-border bg-surface-subtle text-muted-foreground group-hover:text-foreground',
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5 stroke-[1.65]" aria-hidden="true" />
+                    </span>
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums',
+                        selected
+                          ? 'bg-primary-foreground/15 text-primary-foreground'
+                          : 'bg-surface-subtle text-muted-foreground',
+                      )}
+                    >
+                      {cat.unitBadge}
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 flex w-full items-baseline justify-between gap-1">
+                    <span className="text-sm font-semibold tracking-[-0.01em] whitespace-nowrap">
+                      {cat.title}
+                    </span>
+                    {hasMem && !selected && (
+                      <span
+                        title="已记忆上次读数"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-lavender"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
                   <span
                     className={cn(
-                      'rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums',
+                      'mt-0.5 text-[11px] leading-tight',
                       selected
-                        ? 'bg-primary-foreground/15 text-primary-foreground'
-                        : 'bg-surface-subtle text-muted-foreground',
+                        ? 'text-primary-foreground/75'
+                        : 'text-muted-foreground',
                     )}
                   >
-                    {preset.unit_raw}
+                    {cat.subtitle}
                   </span>
-                  {hasMem && !selected && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full bg-accent-lavender"
-                      aria-hidden="true"
-                    />
-                  )}
                 </button>
               );
             })}
           </div>
 
-          {/* Warm Pastel Peach Ambient Hero Card wrapping MetricRangeSlider + Quick Pills */}
-          <AmbientCard tone="peach" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold tracking-[-0.015em] text-foreground">
-                  {activePreset.metric_name}
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  {activePreset.device_label} · 归属「
-                  {bodyRegionLabel(activePreset.body_region)}」· 严格按原单位分轨
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/70 bg-card/85 px-2.5 py-1 text-[11px] font-medium text-muted-foreground dark:border-border dark:bg-card/80">
-                <Activity className="h-3 w-3 stroke-[1.6] text-accent-coral" />
-                <span>自动标注区段：{liveClassification.zoneLabel}</span>
-              </span>
+          {/* Sleek Warm Helper Hint Strip redirecting Hospital Lab / Reports to 「拍资料」 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent-blush-border/75 bg-accent-blush-soft/45 px-4 py-2.5 text-xs">
+            <div className="flex items-center gap-2 text-foreground/90">
+              <FileText
+                className="h-3.5 w-3.5 shrink-0 text-accent-blush-fg stroke-[1.6]"
+                aria-hidden="true"
+              />
+              <span>医院抽血化验、彩超或体检单？无需逐项手输</span>
             </div>
+            <button
+              type="button"
+              onClick={() => handleTabChange('document')}
+              className="inline-flex items-center gap-1 rounded-full border border-accent-blush-border bg-card px-3 py-1 text-xs font-medium text-accent-blush-fg whitespace-nowrap transition-colors hover:bg-accent-blush-soft"
+            >
+              <span>去「拍资料」拍照归档</span>
+              <ArrowRight className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+            </button>
+          </div>
 
-            {/* Prominent Color-Zoned Precision Slider */}
-            <MetricRangeSlider
-              key={person.id}
-              preset={activePreset}
-              value={obsNumValue}
-              onChange={(nextVal) => {
-                vitalTouchedRef.current = true;
-                setObsNumValue(nextVal);
-              }}
-              previousValue={currentSeed.previousValue}
-              previousLabel={currentSeed.previousLabel}
-              disabled={!canWrite || obsMutation.isPending}
+          {/* Specialized Metric-Specific Recorder */}
+          {vitalCategory === 'glucose' && (
+            <BloodGlucoseRecorder
+              key={`${person.id}:glucose`}
+              person={person}
+              memory={scopedMem}
+              overviewSeries={safeOverviewSeries}
+              canWrite={canWrite}
+              submitting={vitalBatchMutation.isPending}
+              resetSignal={vitalResetSignal}
+              onSubmit={handleVitalSubmit}
             />
+          )}
 
-            {/* Floating Crisp White InnerCard for 1-Tap Context + Time + Optional Details */}
-            <InnerCard className="space-y-4 p-4 sm:p-5">
-              {/* 1-Tap 测量场景 Pills */}
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-muted-foreground">
-                  测量场景
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {VITAL_CONTEXT_PILLS.map((opt) => {
-                    const active = obsContext === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        disabled={!canWrite}
-                        onClick={() => setObsContext(opt.value)}
-                        className={cn(
-                          'min-h-[34px] rounded-full border px-3.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
-                          active
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border bg-surface-subtle text-foreground hover:bg-muted',
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+          {vitalCategory === 'blood_pressure' && (
+            <BloodPressureRecorder
+              key={`${person.id}:blood_pressure`}
+              person={person}
+              memory={scopedMem}
+              overviewSeries={safeOverviewSeries}
+              canWrite={canWrite}
+              submitting={vitalBatchMutation.isPending}
+              resetSignal={vitalResetSignal}
+              onSubmit={handleVitalSubmit}
+            />
+          )}
 
-              {/* 1-Tap 记录时间 Pills */}
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-muted-foreground">
-                  记录时间
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {VITAL_TIME_PILLS.map((tp) => {
-                    const active = vitalTimePreset === tp.id;
-                    return (
-                      <button
-                        key={tp.id}
-                        type="button"
-                        disabled={!canWrite}
-                        onClick={() => setVitalTimePreset(tp.id)}
-                        className={cn(
-                          'min-h-[34px] rounded-full border px-3.5 py-1 text-xs font-medium whitespace-nowrap tabular-nums transition-colors',
-                          active
-                            ? 'border-accent-lavender bg-accent-lavender-soft text-accent-lavender-fg'
-                            : 'border-border bg-surface-subtle text-foreground hover:bg-muted',
-                        )}
-                      >
-                        {tp.label}
-                      </button>
-                    );
-                  })}
-                </div>
+          {vitalCategory === 'uric_acid' && (
+            <UricAcidRecorder
+              key={`${person.id}:uric_acid`}
+              person={person}
+              memory={scopedMem}
+              overviewSeries={safeOverviewSeries}
+              canWrite={canWrite}
+              submitting={vitalBatchMutation.isPending}
+              resetSignal={vitalResetSignal}
+              onSubmit={handleVitalSubmit}
+            />
+          )}
 
-                {vitalTimePreset === 'custom' && (
-                  <div className="pt-1 sm:max-w-xs">
-                    <input
-                      type="datetime-local"
-                      aria-label="自定义采样时间"
-                      value={obsCustomTime}
-                      onChange={(e) => setObsCustomTime(e.target.value)}
-                      className={cn(INPUT_CLASS, 'tabular-nums')}
-                    />
-                  </div>
-                )}
-              </div>
+          {vitalCategory === 'temperature' && (
+            <TemperatureRecorder
+              key={`${person.id}:temperature`}
+              person={person}
+              memory={scopedMem}
+              overviewSeries={safeOverviewSeries}
+              canWrite={canWrite}
+              submitting={vitalBatchMutation.isPending}
+              resetSignal={vitalResetSignal}
+              onSubmit={handleVitalSubmit}
+            />
+          )}
 
-              {/* Collapsible More Details (collapsed by default — zero clutter!) */}
-              <div className="border-t border-border/80 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setVitalMoreOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5 stroke-[1.6]" />
-                  <span>更多详情（测量设备 / 参考范围 / 备注）</span>
-                  {vitalMoreOpen ? (
-                    <ChevronUp className="h-3.5 w-3.5 stroke-[1.6]" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5 stroke-[1.6]" />
-                  )}
-                </button>
-
-                {vitalMoreOpen && (
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                      <FieldLabel htmlFor="obs-device">测量设备标识</FieldLabel>
-                      <input
-                        id="obs-device"
-                        type="text"
-                        value={obsDevice}
-                        onChange={(e) => setObsDevice(e.target.value)}
-                        className={cn(INPUT_CLASS, 'font-mono text-xs')}
-                      />
-                    </div>
-                    <div>
-                      <FieldLabel htmlFor="obs-ref">参考范围（缺则留空）</FieldLabel>
-                      <input
-                        id="obs-ref"
-                        type="text"
-                        value={obsRefRange}
-                        onChange={(e) => setObsRefRange(e.target.value)}
-                        placeholder={activePreset.ref_range_raw || '可选'}
-                        className={cn(INPUT_CLASS, 'tabular-nums')}
-                      />
-                    </div>
-                    <div>
-                      <FieldLabel htmlFor="obs-notes">备注（可选）</FieldLabel>
-                      <input
-                        id="obs-notes"
-                        type="text"
-                        value={obsNotes}
-                        onChange={(e) => setObsNotes(e.target.value)}
-                        placeholder="例如：晨起静坐 5 分钟后复测"
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            </InnerCard>
-
-            {/* Primary Velvety Deep-Plum Full-Pill CTA */}
-            <div className="flex flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                按人记忆 · 幂等键 {obsIdemKey.slice(0, 8)}
-              </span>
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                disabled={obsMutation.isPending || !canWrite}
-                className="w-full tabular-nums sm:w-auto sm:min-w-[240px]"
-              >
-                {obsMutation.isPending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>正在保存读数...</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-4 w-4 stroke-[2]" />
-                    <span>
-                      保存读数（{formattedObsVal} {activePreset.unit_raw}）
-                    </span>
-                  </>
-                )}
-              </Button>
-            </div>
-          </AmbientCard>
-        </form>
+          {vitalCategory === 'weight' && (
+            <WeightRecorder
+              key={`${person.id}:weight`}
+              person={person}
+              memory={scopedMem}
+              overviewSeries={safeOverviewSeries}
+              canWrite={canWrite}
+              submitting={vitalBatchMutation.isPending}
+              resetSignal={vitalResetSignal}
+              onSubmit={handleVitalSubmit}
+            />
+          )}
+        </div>
       )}
 
       {/* ================================================================= */}
@@ -2132,7 +1914,7 @@ export function CaptureVerifyPage({
           <Card className="p-5 sm:p-6">
             <SectionHeader
               title="从药品库快速选用 / 新增用药"
-              subtitle="置顶展示本档案在用与曾用药物一键复用；内置 32 种常见慢病与家庭常备药，也支持任意自定义药名。"
+              subtitle="置顶展示本档案在用与曾用药物一键复用；内置常见慢病与家庭常备药，也支持任意自定义药名。"
             />
 
             {!canManage && (
@@ -2289,7 +2071,9 @@ export function CaptureVerifyPage({
                       {pickedMoreOpen && (
                         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <div>
-                            <FieldLabel htmlFor="picked-inst">用法与医嘱说明</FieldLabel>
+                            <FieldLabel htmlFor="picked-inst">
+                              用法与医嘱说明
+                            </FieldLabel>
                             <input
                               id="picked-inst"
                               type="text"
@@ -2302,7 +2086,9 @@ export function CaptureVerifyPage({
                             />
                           </div>
                           <div>
-                            <FieldLabel htmlFor="picked-doc">开方医生（可选）</FieldLabel>
+                            <FieldLabel htmlFor="picked-doc">
+                              开方医生（可选）
+                            </FieldLabel>
                             <input
                               id="picked-doc"
                               type="text"
@@ -2371,13 +2157,13 @@ export function CaptureVerifyPage({
           <AmbientCard tone="blush" className="space-y-4">
             <SectionHeader
               title="拍照上传原件或快速自记"
-              subtitle={`文件仅加密/私存于「${person.display_name}」专属空间，按人独立 SHA-256 查重，入队后再人工核对发布。`}
+              subtitle={`文件仅加密私存于「${person.display_name}」专属空间，上传后在「待核对」人工确认发布。`}
             />
 
             {!canManage && (
               <InlineAlert
                 tone="info"
-                message="当前角色非档案所有者或监护人，可能无法提交新原件导入任务（以服务端 Grant 鉴权为准）。"
+                message="当前角色非档案所有者或监护人，可能无法提交新原件导入任务（以服务端授权为准）。"
               />
             )}
 
@@ -2403,10 +2189,10 @@ export function CaptureVerifyPage({
                 <p className="mt-3 text-sm font-semibold text-foreground">
                   {docFile
                     ? '已选择原件，点击可更换文件或重新拍照'
-                    : '拍照或选择检查单、PDF、图片或录音'}
+                    : '拍照或选择检查单、化验单、PDF 或录音'}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  支持手机直接调用相机拍照，或拖放 JPG / PNG / PDF / 录音文件；不选文件亦可作手工自记
+                  医院血常规、生化全套、彩超或体检单直接拍照即可；不选文件亦可作手工自记
                 </p>
                 <span className="mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-foreground shadow-xs">
                   <Upload className="h-3.5 w-3.5 stroke-[1.6]" />
@@ -2488,7 +2274,7 @@ export function CaptureVerifyPage({
                 </div>
               </div>
 
-              {/* Clean Single-Line Optional Title Input (auto-filled from file or category) */}
+              {/* Clean Single-Line Optional Title Input */}
               <div>
                 <FieldLabel
                   htmlFor="doc-title"
@@ -2510,7 +2296,7 @@ export function CaptureVerifyPage({
                 />
               </div>
 
-              {/* 1-Tap Body Region Pills (pre-selected from captureMemory.lastBodyRegion) */}
+              {/* 1-Tap Body Region Pills */}
               <div className="space-y-2">
                 <span className="block text-xs font-medium text-muted-foreground">
                   归属身体分区（血糖/尿酸归属代谢专区）
@@ -2578,7 +2364,7 @@ export function CaptureVerifyPage({
                           id="doc-type"
                           value={docEncounterType}
                           onChange={(e) => setDocEncounterType(e.target.value)}
-                          className={cn(INPUT_CLASS, 'whitespace-nowrap shrink-0')}
+                          className={cn(INPUT_CLASS, 'shrink-0 whitespace-nowrap')}
                         >
                           {ENCOUNTER_TYPE_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
@@ -2592,7 +2378,7 @@ export function CaptureVerifyPage({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <FieldLabel htmlFor="doc-occurred">
-                          事件发生日 (occurred_at)
+                          事件发生日
                         </FieldLabel>
                         <input
                           id="doc-occurred"
@@ -2604,7 +2390,7 @@ export function CaptureVerifyPage({
                       </div>
                       <div>
                         <FieldLabel htmlFor="doc-sampled">
-                          检测/采样日 (sampled_at，可选)
+                          检测/采样日（可选）
                         </FieldLabel>
                         <input
                           id="doc-sampled"
@@ -2649,10 +2435,10 @@ export function CaptureVerifyPage({
               </div>
             </InnerCard>
 
-            {/* Primary Velvety Deep-Plum Pill CTA */}
+            {/* Primary Velvety Deep-Plum Pill CTA (ZERO developer UUID jargon) */}
             <div className="flex flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                按人隔离去重 · 幂等键 {docIdemKey.slice(0, 8)}
+              <span className="text-[11px] text-muted-foreground">
+                按人隔离私存 · 同档案自动防重复上传
               </span>
               <Button
                 type="submit"
@@ -2679,13 +2465,13 @@ export function CaptureVerifyPage({
       )}
 
       {/* ================================================================= */}
-      {/* SOURCE VERIFICATION QUEUE (原件待核对队列)                         */}
+      {/* MODE D: 待核对 — Clean Dedicated Source Verification Tab           */}
       {/* ================================================================= */}
-      <div ref={verifySectionRef}>
+      {mode === 'verify' && (
         <Card className="p-5 sm:p-6">
           <SectionHeader
             title="原件待核对队列"
-            subtitle="所有导入资料均先进入待核对队列；人名冲突或 OCR 疑点强制人工勾选放行，绝不静默分档。"
+            subtitle="所有导入资料均先进入待核对队列；人名冲突或疑点强制人工勾选放行，绝不静默分档。"
             action={
               <div className="flex items-center gap-2">
                 <StatusPill
@@ -2697,7 +2483,7 @@ export function CaptureVerifyPage({
                   variant="secondary"
                   size="sm"
                   onClick={() => setShowAllJobs((v) => !v)}
-                  className="whitespace-nowrap shrink-0"
+                  className="shrink-0 whitespace-nowrap"
                 >
                   {showAllJobs
                     ? '仅看待核对'
@@ -2721,8 +2507,18 @@ export function CaptureVerifyPage({
             <EmptyState
               className="mt-4"
               icon={FileCheck2}
-              title="当前没有待核对导入任务"
-              description="通过上方「拍资料」上传检查单、PDF 或手工记录后，将在此对照私有原件完成人工核对发布。"
+              title="当前没有待核对原件"
+              description="通过「拍资料」上传医院检验单、PDF 或手工记录后，将在此对照私有原件完成人工核对发布。"
+              action={
+                <Button
+                  variant="outline"
+                  size="md"
+                  onClick={() => handleTabChange('document')}
+                >
+                  <Camera className="h-4 w-4 stroke-[1.6]" />
+                  <span>去「拍资料」上传原件</span>
+                </Button>
+              }
             />
           ) : (
             <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -2734,7 +2530,7 @@ export function CaptureVerifyPage({
                   const title =
                     readStringField(payload, 'title') ||
                     entry.attachment?.original_filename ||
-                    `导入任务 ${job.id.slice(0, 8)}`;
+                    '待核对检查资料';
                   const isSelected = selectedEntry?.import_job.id === job.id;
 
                   return (
@@ -2819,9 +2615,12 @@ export function CaptureVerifyPage({
                         <h3 className="text-sm font-semibold text-foreground">
                           对照原件核对详情
                         </h3>
-                        <p className="font-mono text-[11px] text-muted-foreground">
-                          任务 ID：{selectedEntry.import_job.id} · 算力提供方：
-                          {selectedEntry.import_job.compute_provider || 'none'}
+                        <p className="text-[11px] text-muted-foreground">
+                          外部模型：
+                          {!selectedEntry.import_job.compute_provider ||
+                          selectedEntry.import_job.compute_provider === 'none'
+                            ? '已关闭（本地人工核对）'
+                            : selectedEntry.import_job.compute_provider}
                         </p>
                       </div>
                       <StatusPill
@@ -2919,7 +2718,7 @@ export function CaptureVerifyPage({
                           {!canManage && (
                             <InlineAlert
                               tone="warning"
-                              message="仅档案所有者（owner）或监护人（guardian）可确认并发布正式健康事实。"
+                              message="仅档案所有者或监护人可确认并发布正式健康记录。"
                             />
                           )}
 
@@ -2953,7 +2752,7 @@ export function CaptureVerifyPage({
                                 }
                                 className={cn(
                                   INPUT_CLASS,
-                                  'whitespace-nowrap shrink-0',
+                                  'shrink-0 whitespace-nowrap',
                                 )}
                               >
                                 {ATTRIBUTION_ROLE_OPTIONS.map((opt) => (
@@ -2976,7 +2775,7 @@ export function CaptureVerifyPage({
                                 onChange={(e) => setConfirmType(e.target.value)}
                                 className={cn(
                                   INPUT_CLASS,
-                                  'whitespace-nowrap shrink-0',
+                                  'shrink-0 whitespace-nowrap',
                                 )}
                               >
                                 {ENCOUNTER_TYPE_OPTIONS.map((opt) => (
@@ -2998,7 +2797,7 @@ export function CaptureVerifyPage({
                                 }
                                 className={cn(
                                   INPUT_CLASS,
-                                  'whitespace-nowrap shrink-0',
+                                  'shrink-0 whitespace-nowrap',
                                 )}
                               >
                                 {BODY_REGION_OPTIONS.map((r) => (
@@ -3028,7 +2827,7 @@ export function CaptureVerifyPage({
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
                               <FieldLabel htmlFor="cfm-occ" required>
-                                事件发生日 (occurred_at)
+                                事件发生日
                               </FieldLabel>
                               <input
                                 id="cfm-occ"
@@ -3043,7 +2842,7 @@ export function CaptureVerifyPage({
                             </div>
                             <div>
                               <FieldLabel htmlFor="cfm-samp">
-                                检测/采样日 (sampled_at)
+                                检测/采样日
                               </FieldLabel>
                               <input
                                 id="cfm-samp"
@@ -3097,8 +2896,7 @@ export function CaptureVerifyPage({
                               </span>
                             ) : (
                               <span className="text-[11px] text-muted-foreground">
-                                确认发布将生成 SourceRef 溯源链并写入 Revision
-                                快照
+                                确认发布后保留原件溯源定位与历史版本快照
                               </span>
                             )}
 
@@ -3144,7 +2942,7 @@ export function CaptureVerifyPage({
             </div>
           )}
         </Card>
-      </div>
+      )}
     </div>
   );
 }

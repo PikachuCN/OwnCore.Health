@@ -1,6 +1,8 @@
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
+  ArrowDownCircle,
   CheckCircle2,
   Clock,
   Info,
@@ -24,11 +26,56 @@ import {
   formatShortDate,
   parseRefRange,
 } from '@/lib/format';
-import type { MedicationMarker, MetricPoint, MetricSeries } from '@/lib/types';
+import {
+  classifyBloodPressure,
+  humanDeviceLabel,
+} from '@/lib/metricPresets';
+import type {
+  ContextTag,
+  MedicationMarker,
+  MetricPoint,
+  MetricSeries,
+} from '@/lib/types';
 import { cn } from '@/lib/utils';
+
+type DisplayTrack =
+  | {
+      kind: 'single';
+      key: string;
+      metricName: string;
+      unitRaw: string;
+      sourceDevice: string;
+      deviceLabel: string;
+      bodyRegion: string;
+      countLabel: string;
+      series: MetricSeries;
+    }
+  | {
+      kind: 'bp_pair';
+      key: string;
+      metricName: string;
+      unitRaw: string;
+      sourceDevice: string;
+      deviceLabel: string;
+      bodyRegion: string;
+      countLabel: string;
+      systolic: MetricSeries;
+      diastolic: MetricSeries;
+    };
+
+interface PairedBpReading {
+  id: string;
+  ts: number;
+  sampledAt: string;
+  sampledTz: string;
+  contextTag: ContextTag;
+  sys?: { point: MetricPoint; val: number };
+  dia?: { point: MetricPoint; val: number };
+}
 
 type Selection =
   | { kind: 'point'; point: MetricPoint }
+  | { kind: 'bp_reading'; reading: PairedBpReading }
   | { kind: 'marker'; marker: MedicationMarker };
 
 interface ChartLayout {
@@ -42,6 +89,13 @@ interface ChartLayout {
   axisY: number;
   xTickCount: number;
   fontSize: number;
+}
+
+interface CubicSegment {
+  p0: { x: number; y: number };
+  cp1: { x: number; y: number };
+  cp2: { x: number; y: number };
+  p1: { x: number; y: number };
 }
 
 function computeChartLayout(containerWidth: number): ChartLayout {
@@ -100,20 +154,32 @@ function markerTypeLabel(type: MedicationMarker['event_type']): string {
   }
 }
 
+function normalizeUnit(unit?: string | null): string {
+  return (unit ?? '').trim().toLowerCase().replace(/\s+/g, '');
+}
+
 /**
- * Monotone cubic Hermite spline (Fritsch-Carlson) for smooth Halden-style curves
- * without inventing misleading peaks/valleys beyond actual medical measurements.
+ * Compute Fritsch-Carlson monotone cubic Hermite segments for smooth curves
+ * without overshooting actual clinical measurements.
  */
-function buildMonotonePath(pts: { x: number; y: number }[]): string {
-  if (pts.length === 0) return '';
-  if (pts.length === 1) {
-    return `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
-  }
-  if (pts.length === 2) {
-    return `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)} L ${pts[1]!.x.toFixed(1)} ${pts[1]!.y.toFixed(1)}`;
+function computeMonotoneSegments(
+  pts: { x: number; y: number }[],
+): CubicSegment[] {
+  const n = pts.length;
+  if (n < 2) return [];
+  if (n === 2) {
+    const p0 = pts[0]!;
+    const p1 = pts[1]!;
+    return [
+      {
+        p0,
+        cp1: { x: p0.x + (p1.x - p0.x) / 3, y: p0.y + (p1.y - p0.y) / 3 },
+        cp2: { x: p1.x - (p1.x - p0.x) / 3, y: p1.y - (p1.y - p0.y) / 3 },
+        p1,
+      },
+    ];
   }
 
-  const n = pts.length;
   const dx: number[] = [];
   const slopes: number[] = [];
   for (let i = 0; i < n - 1; i += 1) {
@@ -153,24 +219,210 @@ function buildMonotonePath(pts: { x: number; y: number }[]): string {
     }
   }
 
-  const parts: string[] = [`M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`];
+  const segs: CubicSegment[] = [];
   for (let i = 0; i < n - 1; i += 1) {
     const p0 = pts[i]!;
     const p1 = pts[i + 1]!;
     const stepX = dx[i] ?? 0;
-    if (stepX <= 0.001) {
-      parts.push(`L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`);
-      continue;
-    }
-    const cp1x = p0.x + stepX / 3;
-    const cp1y = p0.y + ((tangents[i] ?? 0) * stepX) / 3;
-    const cp2x = p1.x - stepX / 3;
-    const cp2y = p1.y - ((tangents[i + 1] ?? 0) * stepX) / 3;
+    const cp1 = {
+      x: p0.x + stepX / 3,
+      y: p0.y + ((tangents[i] ?? 0) * stepX) / 3,
+    };
+    const cp2 = {
+      x: p1.x - stepX / 3,
+      y: p1.y - ((tangents[i + 1] ?? 0) * stepX) / 3,
+    };
+    segs.push({ p0, cp1, cp2, p1 });
+  }
+  return segs;
+}
+
+function buildMonotonePath(pts: { x: number; y: number }[]): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) {
+    return `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+  }
+  const segs = computeMonotoneSegments(pts);
+  const parts: string[] = [`M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`];
+  for (const s of segs) {
     parts.push(
-      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
+      `C ${s.cp1.x.toFixed(1)} ${s.cp1.y.toFixed(1)}, ${s.cp2.x.toFixed(1)} ${s.cp2.y.toFixed(1)}, ${s.p1.x.toFixed(1)} ${s.p1.y.toFixed(1)}`,
     );
   }
   return parts.join(' ');
+}
+
+function buildPulsePressureBandPath(
+  upperPts: { x: number; y: number }[],
+  lowerPts: { x: number; y: number }[],
+): string {
+  if (upperPts.length < 2 || lowerPts.length < 2) return '';
+  const upperPath = buildMonotonePath(upperPts);
+  const lowerSegs = computeMonotoneSegments(lowerPts);
+  const lastLower = lowerPts[lowerPts.length - 1]!;
+  const parts: string[] = [
+    upperPath,
+    `L ${lastLower.x.toFixed(1)} ${lastLower.y.toFixed(1)}`,
+  ];
+  for (let i = lowerSegs.length - 1; i >= 0; i -= 1) {
+    const s = lowerSegs[i]!;
+    parts.push(
+      `C ${s.cp2.x.toFixed(1)} ${s.cp2.y.toFixed(1)}, ${s.cp1.x.toFixed(1)} ${s.cp1.y.toFixed(1)}, ${s.p0.x.toFixed(1)} ${s.p0.y.toFixed(1)}`,
+    );
+  }
+  parts.push('Z');
+  return parts.join(' ');
+}
+
+function extractNumericPoints(series: MetricSeries) {
+  return series.points
+    .map((pt) => {
+      const val =
+        pt.value_num !== null && pt.value_num !== undefined
+          ? pt.value_num
+          : Number(pt.value_raw);
+      const ts = new Date(pt.sampled_at).getTime();
+      return { point: pt, val, ts };
+    })
+    .filter((item) => Number.isFinite(item.val) && Number.isFinite(item.ts))
+    .sort((a, b) => a.ts - b.ts);
+}
+
+/**
+ * Pair systolic and diastolic points from the exact same (unit_raw, source_device)
+ * when their sampled_at timestamps match (within 2 minutes). Unpaired points stay intact.
+ */
+function buildPairedBpReadings(
+  sysSeries: MetricSeries,
+  diaSeries: MetricSeries,
+): PairedBpReading[] {
+  const sysPts = extractNumericPoints(sysSeries);
+  const diaPts = extractNumericPoints(diaSeries);
+  const usedDia = new Set<number>();
+  const readings: PairedBpReading[] = [];
+  const PAIR_WINDOW_MS = 120_000;
+
+  for (const s of sysPts) {
+    let bestIdx = -1;
+    let bestDiff = Infinity;
+    for (let j = 0; j < diaPts.length; j += 1) {
+      if (usedDia.has(j)) continue;
+      const diff = Math.abs(diaPts[j]!.ts - s.ts);
+      if (diff <= PAIR_WINDOW_MS && diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = j;
+      }
+    }
+    if (bestIdx >= 0) {
+      usedDia.add(bestIdx);
+      const d = diaPts[bestIdx]!;
+      readings.push({
+        id: `${s.point.observation_id}:${d.point.observation_id}`,
+        ts: s.ts,
+        sampledAt: s.point.sampled_at,
+        sampledTz: s.point.sampled_tz,
+        contextTag: s.point.context_tag,
+        sys: { point: s.point, val: s.val },
+        dia: { point: d.point, val: d.val },
+      });
+    } else {
+      readings.push({
+        id: s.point.observation_id,
+        ts: s.ts,
+        sampledAt: s.point.sampled_at,
+        sampledTz: s.point.sampled_tz,
+        contextTag: s.point.context_tag,
+        sys: { point: s.point, val: s.val },
+      });
+    }
+  }
+
+  for (let j = 0; j < diaPts.length; j += 1) {
+    if (usedDia.has(j)) continue;
+    const d = diaPts[j]!;
+    readings.push({
+      id: d.point.observation_id,
+      ts: d.ts,
+      sampledAt: d.point.sampled_at,
+      sampledTz: d.point.sampled_tz,
+      contextTag: d.point.context_tag,
+      dia: { point: d.point, val: d.val },
+    });
+  }
+
+  return readings.sort((a, b) => a.ts - b.ts);
+}
+
+/**
+ * Build strictly unit- and device-isolated tracks, automatically unifying
+ * matching (systolic_bp + diastolic_bp) with identical (unit_raw, source_device)
+ * into a single paired Blood Pressure track on a shared mmHg axis.
+ */
+function buildDisplayTracks(seriesList: MetricSeries[]): DisplayTrack[] {
+  const sysByGroup = new Map<string, MetricSeries>();
+  const diaByGroup = new Map<string, MetricSeries>();
+
+  for (const s of seriesList) {
+    if (normalizeUnit(s.unit_raw) !== 'mmhg') continue;
+    const groupKey = `${normalizeUnit(s.unit_raw)}::${s.source_device.trim().toLowerCase()}`;
+    if (s.metric_code === 'systolic_bp') {
+      sysByGroup.set(groupKey, s);
+    } else if (s.metric_code === 'diastolic_bp') {
+      diaByGroup.set(groupKey, s);
+    }
+  }
+
+  const emittedPairGroups = new Set<string>();
+  const tracks: DisplayTrack[] = [];
+
+  for (const s of seriesList) {
+    const isMmHg = normalizeUnit(s.unit_raw) === 'mmhg';
+    const groupKey = `${normalizeUnit(s.unit_raw)}::${s.source_device.trim().toLowerCase()}`;
+    const isBpCode =
+      isMmHg &&
+      (s.metric_code === 'systolic_bp' || s.metric_code === 'diastolic_bp');
+    const matchingSys = isBpCode ? sysByGroup.get(groupKey) : undefined;
+    const matchingDia = isBpCode ? diaByGroup.get(groupKey) : undefined;
+
+    if (isBpCode && matchingSys && matchingDia) {
+      if (emittedPairGroups.has(groupKey)) continue;
+      emittedPairGroups.add(groupKey);
+      const pairedCount = buildPairedBpReadings(
+        matchingSys,
+        matchingDia,
+      ).length;
+      tracks.push({
+        kind: 'bp_pair',
+        key: `bp_pair:${groupKey}`,
+        metricName: '血压（高压/低压）',
+        unitRaw: matchingSys.unit_raw || 'mmHg',
+        sourceDevice: matchingSys.source_device,
+        deviceLabel: humanDeviceLabel(
+          matchingSys.source_device,
+          matchingSys.source_device_label,
+        ),
+        bodyRegion: matchingSys.body_region || 'cardiovascular',
+        countLabel: `${pairedCount} 次血压`,
+        systolic: matchingSys,
+        diastolic: matchingDia,
+      });
+      continue;
+    }
+
+    tracks.push({
+      kind: 'single',
+      key: s.series_key,
+      metricName: s.metric_name,
+      unitRaw: s.unit_raw,
+      sourceDevice: s.source_device,
+      deviceLabel: humanDeviceLabel(s.source_device, s.source_device_label),
+      bodyRegion: s.body_region,
+      countLabel: `${s.points.length} 条读数`,
+      series: s,
+    });
+  }
+
+  return tracks;
 }
 
 export function TrendMedChart({
@@ -183,12 +435,19 @@ export function TrendMedChart({
   compact?: boolean;
 }) {
   const rawUid = useId();
-  const areaGradId = `owncoreTrendArea-${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const cleanUid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
+  const areaGradId = `owncoreTrendArea-${cleanUid}`;
+  const pulseBandGradId = `owncoreBpBand-${cleanUid}`;
 
   const [activeKey, setActiveKey] = useState<string>('');
   const [selection, setSelection] = useState<Selection | null>(null);
   const chartBoxRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(720);
+
+  const displayTracks = useMemo(
+    () => buildDisplayTracks(seriesList),
+    [seriesList],
+  );
 
   useEffect(() => {
     const el = chartBoxRef.current;
@@ -202,62 +461,69 @@ export function TrendMedChart({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [seriesList.length]);
+  }, [displayTracks.length]);
 
   const layout = useMemo(
     () => computeChartLayout(containerWidth),
     [containerWidth],
   );
 
-  const activeSeries = useMemo(() => {
-    if (seriesList.length === 0) return null;
+  const activeTrack = useMemo(() => {
+    if (displayTracks.length === 0) return null;
     return (
-      seriesList.find((s) => s.series_key === activeKey) ?? seriesList[0] ?? null
+      displayTracks.find((t) => t.key === activeKey) ?? displayTracks[0] ?? null
     );
-  }, [seriesList, activeKey]);
+  }, [displayTracks, activeKey]);
 
-  // Reset active series and default selection when person/series list changes
+  const singleNumericPoints = useMemo(() => {
+    if (!activeTrack || activeTrack.kind !== 'single') return [];
+    return extractNumericPoints(activeTrack.series);
+  }, [activeTrack]);
+
+  const pairedBpReadings = useMemo(() => {
+    if (!activeTrack || activeTrack.kind !== 'bp_pair') return [];
+    return buildPairedBpReadings(activeTrack.systolic, activeTrack.diastolic);
+  }, [activeTrack]);
+
+  // Reset active track and default latest selection when track changes
   useEffect(() => {
-    if (!activeSeries) {
+    if (!activeTrack) {
       setSelection(null);
       return;
     }
-    if (activeSeries.series_key !== activeKey) {
-      setActiveKey(activeSeries.series_key);
+    if (activeTrack.key !== activeKey) {
+      setActiveKey(activeTrack.key);
     }
-    const lastPt = activeSeries.points[activeSeries.points.length - 1];
-    if (lastPt) {
-      setSelection({ kind: 'point', point: lastPt });
+    if (activeTrack.kind === 'bp_pair') {
+      const last = pairedBpReadings[pairedBpReadings.length - 1];
+      setSelection(last ? { kind: 'bp_reading', reading: last } : null);
     } else {
-      setSelection(null);
+      const lastPt =
+        singleNumericPoints[singleNumericPoints.length - 1]?.point ??
+        activeTrack.series.points[activeTrack.series.points.length - 1];
+      setSelection(lastPt ? { kind: 'point', point: lastPt } : null);
     }
-  }, [activeSeries, activeKey]);
-
-  const numericPoints = useMemo(() => {
-    if (!activeSeries) return [];
-    return activeSeries.points
-      .map((pt) => {
-        const val =
-          pt.value_num !== null && pt.value_num !== undefined
-            ? pt.value_num
-            : Number(pt.value_raw);
-        const ts = new Date(pt.sampled_at).getTime();
-        return { point: pt, val, ts };
-      })
-      .filter((item) => Number.isFinite(item.val) && Number.isFinite(item.ts))
-      .sort((a, b) => a.ts - b.ts);
-  }, [activeSeries]);
+  }, [activeTrack, activeKey, pairedBpReadings, singleNumericPoints]);
 
   const refRange = useMemo(
-    () => parseRefRange(activeSeries?.ref_range_raw),
-    [activeSeries?.ref_range_raw],
+    () =>
+      activeTrack?.kind === 'single'
+        ? parseRefRange(activeTrack.series.ref_range_raw)
+        : null,
+    [activeTrack],
   );
 
-  // Filter medication markers relevant to the selected series body_region and near its time span
+  // Filter medication markers relevant to the active track body_region & time span
   const alignedMarkers = useMemo(() => {
-    if (!activeSeries || numericPoints.length === 0) return [];
-    const firstTs = numericPoints[0]!.ts;
-    const lastTs = numericPoints[numericPoints.length - 1]!.ts;
+    if (!activeTrack) return [];
+    const timestamps =
+      activeTrack.kind === 'bp_pair'
+        ? pairedBpReadings.map((r) => r.ts)
+        : singleNumericPoints.map((p) => p.ts);
+    if (timestamps.length === 0) return [];
+
+    const firstTs = timestamps[0]!;
+    const lastTs = timestamps[timestamps.length - 1]!;
     const dayMs = 86_400_000;
     const minWindow = firstTs - 45 * dayMs;
     const maxWindow = lastTs + 14 * dayMs;
@@ -269,21 +535,28 @@ export function TrendMedChart({
         if (ts < minWindow || ts > maxWindow) return false;
         if (
           marker.body_region &&
-          activeSeries.body_region &&
-          marker.body_region !== activeSeries.body_region
+          activeTrack.bodyRegion &&
+          marker.body_region !== activeTrack.bodyRegion
         ) {
           return false;
         }
         return true;
       })
       .sort((a, b) => a.ts - b.ts);
-  }, [activeSeries, medicationMarkers, numericPoints]);
+  }, [activeTrack, medicationMarkers, pairedBpReadings, singleNumericPoints]);
 
   const geometry = useMemo(() => {
-    if (numericPoints.length === 0) return null;
+    if (!activeTrack) return null;
+    const isBpPair = activeTrack.kind === 'bp_pair';
+    if (isBpPair && pairedBpReadings.length === 0) return null;
+    if (!isBpPair && singleNumericPoints.length === 0) return null;
+
+    const dataTimestamps = isBpPair
+      ? pairedBpReadings.map((r) => r.ts)
+      : singleNumericPoints.map((p) => p.ts);
 
     const allTimestamps = [
-      ...numericPoints.map((p) => p.ts),
+      ...dataTimestamps,
       ...alignedMarkers
         .filter(
           (m) =>
@@ -304,10 +577,23 @@ export function TrendMedChart({
       maxTs += span * 0.06;
     }
 
-    const vals = numericPoints.map((p) => p.val);
-    if (refRange) {
-      vals.push(refRange.low, refRange.high);
+    const vals: number[] = [];
+    if (isBpPair) {
+      for (const r of pairedBpReadings) {
+        if (r.sys) vals.push(r.sys.val);
+        if (r.dia) vals.push(r.dia.val);
+      }
+      // Frame clinically meaningful home BP band smoothly (60..140)
+      vals.push(60, 140);
+    } else {
+      for (const p of singleNumericPoints) {
+        vals.push(p.val);
+      }
+      if (refRange) {
+        vals.push(refRange.low, refRange.high);
+      }
     }
+
     let minVal = Math.min(...vals);
     let maxVal = Math.max(...vals);
     if (minVal === maxVal) {
@@ -315,7 +601,7 @@ export function TrendMedChart({
       minVal -= delta;
       maxVal += delta;
     } else {
-      const pad = (maxVal - minVal) * 0.16;
+      const pad = (maxVal - minVal) * 0.14;
       minVal = Math.max(0, minVal - pad);
       maxVal += pad;
     }
@@ -343,19 +629,6 @@ export function TrendMedChart({
       };
     });
 
-    const plottedPoints = numericPoints.map((p) => ({
-      ...p,
-      x: xOf(p.ts),
-      y: yOf(p.val),
-    }));
-
-    const linePath = buildMonotonePath(plottedPoints);
-
-    const areaPath =
-      plottedPoints.length > 1
-        ? `${linePath} L ${plottedPoints[plottedPoints.length - 1]!.x.toFixed(1)} ${layout.plotBottom} L ${plottedPoints[0]!.x.toFixed(1)} ${layout.plotBottom} Z`
-        : '';
-
     const planEvents = alignedMarkers
       .filter(
         (m) =>
@@ -372,9 +645,61 @@ export function TrendMedChart({
       )
       .map((m) => ({ ...m, x: xOf(m.ts) }));
 
+    if (isBpPair) {
+      const plottedReadings = pairedBpReadings.map((r) => ({
+        reading: r,
+        x: xOf(r.ts),
+        ySys: r.sys ? yOf(r.sys.val) : null,
+        yDia: r.dia ? yOf(r.dia.val) : null,
+      }));
+
+      const sysLinePts = plottedReadings
+        .filter((p): p is typeof p & { ySys: number } => p.ySys !== null)
+        .map((p) => ({ x: p.x, y: p.ySys }));
+      const diaLinePts = plottedReadings
+        .filter((p): p is typeof p & { yDia: number } => p.yDia !== null)
+        .map((p) => ({ x: p.x, y: p.yDia }));
+
+      const pairedBandPts = plottedReadings.filter(
+        (p): p is typeof p & { ySys: number; yDia: number } =>
+          p.ySys !== null && p.yDia !== null,
+      );
+
+      const sysLinePath = buildMonotonePath(sysLinePts);
+      const diaLinePath = buildMonotonePath(diaLinePts);
+      const pulseBandPath = buildPulsePressureBandPath(
+        pairedBandPts.map((p) => ({ x: p.x, y: p.ySys })),
+        pairedBandPts.map((p) => ({ x: p.x, y: p.yDia })),
+      );
+
+      return {
+        kind: 'bp_pair' as const,
+        yTicks,
+        xTicks,
+        plottedReadings,
+        sysLinePath,
+        diaLinePath,
+        pulseBandPath,
+        sysThresholdY: yOf(130),
+        diaThresholdY: yOf(85),
+        planEvents,
+        doseEvents,
+      };
+    }
+
+    const plottedPoints = singleNumericPoints.map((p) => ({
+      ...p,
+      x: xOf(p.ts),
+      y: yOf(p.val),
+    }));
+    const linePath = buildMonotonePath(plottedPoints);
+    const areaPath =
+      plottedPoints.length > 1
+        ? `${linePath} L ${plottedPoints[plottedPoints.length - 1]!.x.toFixed(1)} ${layout.plotBottom} L ${plottedPoints[0]!.x.toFixed(1)} ${layout.plotBottom} Z`
+        : '';
+
     return {
-      minVal,
-      maxVal,
+      kind: 'single' as const,
       yTicks,
       xTicks,
       plottedPoints,
@@ -389,11 +714,21 @@ export function TrendMedChart({
           }
         : null,
     };
-  }, [numericPoints, alignedMarkers, refRange, layout]);
+  }, [
+    activeTrack,
+    pairedBpReadings,
+    singleNumericPoints,
+    alignedMarkers,
+    refRange,
+    layout,
+  ]);
 
   const nearbyMarkers = useMemo(() => {
-    if (!selection || selection.kind !== 'point') return [];
-    const ptTs = new Date(selection.point.sampled_at).getTime();
+    if (!selection || selection.kind === 'marker') return [];
+    const ptTs =
+      selection.kind === 'bp_reading'
+        ? selection.reading.ts
+        : new Date(selection.point.sampled_at).getTime();
     const weekMs = 7 * 86_400_000;
     return alignedMarkers
       .filter((m) => Math.abs(m.ts - ptTs) <= weekMs)
@@ -401,7 +736,7 @@ export function TrendMedChart({
       .map((m) => m.marker);
   }, [selection, alignedMarkers]);
 
-  if (seriesList.length === 0) {
+  if (displayTracks.length === 0) {
     return (
       <Card className="p-5 sm:p-6">
         <SectionHeader
@@ -412,7 +747,7 @@ export function TrendMedChart({
           className="mt-4"
           icon={Activity}
           title="暂无可绘制的指标曲线"
-          description="当前档案尚未录入结构化体征或检验数值。通过「记数值」录入血糖、尿酸、血压或心率后即可生成趋势曲线。"
+          description="当前档案尚未录入结构化体征或检验数值。通过「记数值」录入血糖、血压、家用血尿酸、体温或体重后即可生成趋势曲线。"
         />
       </Card>
     );
@@ -424,31 +759,31 @@ export function TrendMedChart({
         title="指标趋势与用药影响曲线"
         subtitle="按「指标 + 原始单位 + 测量设备」严格分轨切换，叠加用药起停与实际服药打卡时间轴。"
         action={
-          activeSeries && (
+          activeTrack && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-lavender-border bg-accent-lavender-soft/65 px-3 py-1 text-[11px] font-medium text-accent-lavender-fg tabular-nums">
-              <span>{bodyRegionLabel(activeSeries.body_region)}</span>
+              <span>{bodyRegionLabel(activeTrack.bodyRegion)}</span>
               <span>·</span>
-              <span>{activeSeries.points.length} 条读数</span>
+              <span>{activeTrack.countLabel}</span>
             </span>
           )
         }
       />
 
-      {/* Server-separated series selector pills — NEVER mix units or devices */}
+      {/* Server-separated series selector pills (unified paired BP tab for matching unit+device) */}
       <div
         className="mt-4 flex flex-wrap gap-2"
         role="tablist"
         aria-label="指标分轨切换（按单位与设备隔离）"
       >
-        {seriesList.map((series) => {
-          const isActive = activeSeries?.series_key === series.series_key;
+        {displayTracks.map((track) => {
+          const isActive = activeTrack?.key === track.key;
           return (
             <button
-              key={series.series_key}
+              key={track.key}
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => setActiveKey(series.series_key)}
+              onClick={() => setActiveKey(track.key)}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-xs transition-all',
                 isActive
@@ -456,7 +791,7 @@ export function TrendMedChart({
                   : 'border-border bg-surface-subtle/80 text-muted-foreground hover:border-accent-lavender-border hover:bg-card hover:text-foreground',
               )}
             >
-              <span className="whitespace-nowrap">{series.metric_name}</span>
+              <span className="whitespace-nowrap">{track.metricName}</span>
               <span
                 className={cn(
                   'rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums',
@@ -465,15 +800,15 @@ export function TrendMedChart({
                     : 'bg-card text-foreground',
                 )}
               >
-                {series.unit_raw}
+                {track.unitRaw}
               </span>
               <span
                 className={cn(
-                  'max-w-[110px] truncate text-[11px]',
+                  'max-w-[120px] truncate text-[11px]',
                   isActive ? 'text-primary-foreground/80' : 'opacity-80',
                 )}
               >
-                {series.source_device_label || series.source_device}
+                {track.deviceLabel}
               </span>
             </button>
           );
@@ -481,13 +816,13 @@ export function TrendMedChart({
       </div>
 
       {/* Main SVG chart */}
-      {activeSeries && geometry && (
+      {activeTrack && geometry && (
         <div className="mt-4">
           <div
             ref={chartBoxRef}
             className="overflow-hidden rounded-[20px] border border-border/90 bg-surface-subtle/45 p-3 sm:p-4"
           >
-            {/* Clean HTML header strip above SVG: clickable coral medication plan milestones + soft sage reference range badge (zero overlap on mobile or desktop!) */}
+            {/* Clean HTML header strip above SVG: clickable medication plan pills + reference range badge */}
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-1.5">
                 {geometry.planEvents.map((ev) => {
@@ -524,13 +859,23 @@ export function TrendMedChart({
                 })}
               </div>
 
-              {activeSeries.ref_range_raw && (
+              {activeTrack.kind === 'bp_pair' ? (
                 <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent-sage-border bg-accent-sage-soft/90 px-2.5 py-1 text-[11px] font-medium text-accent-sage-fg tabular-nums">
                   <span className="h-2 w-2 rounded-full bg-accent-sage/65" />
                   <span className="whitespace-nowrap">
-                    参考区间 {activeSeries.ref_range_raw} {activeSeries.unit_raw}
+                    正常参考 高压 &lt;120 / 低压 &lt;80 {activeTrack.unitRaw}
                   </span>
                 </span>
+              ) : (
+                activeTrack.series.ref_range_raw && (
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent-sage-border bg-accent-sage-soft/90 px-2.5 py-1 text-[11px] font-medium text-accent-sage-fg tabular-nums">
+                    <span className="h-2 w-2 rounded-full bg-accent-sage/65" />
+                    <span className="whitespace-nowrap">
+                      参考区间 {activeTrack.series.ref_range_raw}{' '}
+                      {activeTrack.unitRaw}
+                    </span>
+                  </span>
+                )
               )}
             </div>
 
@@ -538,7 +883,7 @@ export function TrendMedChart({
               viewBox={`0 0 ${layout.viewW} ${layout.viewH}`}
               className="h-auto w-full select-none"
               role="img"
-              aria-label={`${activeSeries.metric_name}（${activeSeries.unit_raw}）历史趋势与用药时间轴`}
+              aria-label={`${activeTrack.metricName}（${activeTrack.unitRaw}）历史趋势与用药时间轴`}
             >
               <defs>
                 <linearGradient id={areaGradId} x1="0" y1="0" x2="0" y2="1">
@@ -551,6 +896,18 @@ export function TrendMedChart({
                     offset="100%"
                     stopColor="var(--accent-lavender)"
                     stopOpacity="0.01"
+                  />
+                </linearGradient>
+                <linearGradient id={pulseBandGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stopColor="var(--accent-coral)"
+                    stopOpacity="0.18"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--accent-lavender)"
+                    stopOpacity="0.12"
                   />
                 </linearGradient>
               </defs>
@@ -574,12 +931,14 @@ export function TrendMedChart({
                     fontSize={layout.fontSize}
                     style={{ fontVariantNumeric: 'tabular-nums' }}
                   >
-                    {tick.val >= 100 ? tick.val.toFixed(0) : tick.val.toFixed(1)}
+                    {geometry.kind === 'bp_pair' || tick.val >= 100
+                      ? tick.val.toFixed(0)
+                      : tick.val.toFixed(1)}
                   </text>
                 </g>
               ))}
 
-              {/* Unit label at top-left of Y axis (left-aligned x=4 to avoid left-edge clipping on 390px mobile) */}
+              {/* Unit label at top-left of Y axis (x=4 prevents left-edge clipping on 390px mobile) */}
               <text
                 x={4}
                 y={12}
@@ -588,11 +947,11 @@ export function TrendMedChart({
                 fontSize={layout.fontSize}
                 fontWeight="500"
               >
-                {activeSeries.unit_raw}
+                {activeTrack.unitRaw}
               </text>
 
-              {/* Soft sage reference range band */}
-              {geometry.refBand && (
+              {/* Single-metric soft sage reference band OR Paired BP subtle threshold guides */}
+              {geometry.kind === 'single' && geometry.refBand && (
                 <g>
                   <rect
                     x={layout.padLeft}
@@ -626,7 +985,38 @@ export function TrendMedChart({
                 </g>
               )}
 
-              {/* Warm coral medication plan start / stop vertical dashed guidelines + top diamond anchor */}
+              {geometry.kind === 'bp_pair' && (
+                <g>
+                  {geometry.sysThresholdY >= layout.padTop &&
+                    geometry.sysThresholdY <= layout.plotBottom && (
+                      <line
+                        x1={layout.padLeft}
+                        y1={geometry.sysThresholdY}
+                        x2={layout.viewW - layout.padRight}
+                        y2={geometry.sysThresholdY}
+                        stroke="var(--accent-coral)"
+                        strokeOpacity="0.34"
+                        strokeWidth="1"
+                        strokeDasharray="3 3"
+                      />
+                    )}
+                  {geometry.diaThresholdY >= layout.padTop &&
+                    geometry.diaThresholdY <= layout.plotBottom && (
+                      <line
+                        x1={layout.padLeft}
+                        y1={geometry.diaThresholdY}
+                        x2={layout.viewW - layout.padRight}
+                        y2={geometry.diaThresholdY}
+                        stroke="var(--accent-lavender)"
+                        strokeOpacity="0.34"
+                        strokeWidth="1"
+                        strokeDasharray="3 3"
+                      />
+                    )}
+                </g>
+              )}
+
+              {/* Warm coral medication plan start / stop vertical dashed guidelines + diamond anchor */}
               {geometry.planEvents.map((ev) => {
                 const isStart = ev.marker.event_type === 'plan_started';
                 const isSelected =
@@ -677,64 +1067,218 @@ export function TrendMedChart({
                 );
               })}
 
-              {/* Soft Lavender Area Fill + Smooth Monotone Trend Stroke */}
-              {geometry.areaPath && (
-                <path d={geometry.areaPath} fill={`url(#${areaGradId})`} />
-              )}
-              {geometry.linePath && (
-                <path
-                  d={geometry.linePath}
-                  fill="none"
-                  stroke="var(--accent-lavender)"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
-
-              {/* Data points */}
-              {geometry.plottedPoints.map((pt) => {
-                const abnormal = isAbnormalFlag(pt.point.abnormal_flag);
-                const isSelected =
-                  selection?.kind === 'point' &&
-                  selection.point.observation_id === pt.point.observation_id;
-                const ptColor = abnormal
-                  ? 'var(--destructive)'
-                  : 'var(--accent-lavender)';
-
-                return (
-                  <g
-                    key={pt.point.observation_id}
-                    className="cursor-pointer"
-                    onClick={() =>
-                      setSelection({ kind: 'point', point: pt.point })
-                    }
-                    onMouseEnter={() =>
-                      setSelection({ kind: 'point', point: pt.point })
-                    }
-                  >
-                    {isSelected && (
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={11}
-                        fill={ptColor}
-                        opacity="0.18"
-                      />
-                    )}
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isSelected ? 5.6 : 4.3}
-                      fill="var(--card)"
-                      stroke={ptColor}
-                      strokeWidth={abnormal ? '2.5' : '2.2'}
+              {/* PAIRED BLOOD PRESSURE CURVES + SHADED PULSE-PRESSURE BAND */}
+              {geometry.kind === 'bp_pair' ? (
+                <>
+                  {geometry.pulseBandPath && (
+                    <path
+                      d={geometry.pulseBandPath}
+                      fill={`url(#${pulseBandGradId})`}
                     />
-                    {/* Generous invisible touch target for Android mobile H5 */}
-                    <circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
-                  </g>
-                );
-              })}
+                  )}
+                  {geometry.sysLinePath && (
+                    <path
+                      d={geometry.sysLinePath}
+                      fill="none"
+                      stroke="var(--accent-coral)"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  {geometry.diaLinePath && (
+                    <path
+                      d={geometry.diaLinePath}
+                      fill="none"
+                      stroke="var(--accent-lavender)"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+
+                  {geometry.plottedReadings.map((item) => {
+                    const isSelected =
+                      selection?.kind === 'bp_reading' &&
+                      selection.reading.id === item.reading.id;
+                    const sysAbnormal = item.reading.sys
+                      ? isAbnormalFlag(item.reading.sys.point.abnormal_flag)
+                      : false;
+                    const diaAbnormal = item.reading.dia
+                      ? isAbnormalFlag(item.reading.dia.point.abnormal_flag)
+                      : false;
+                    const sysColor = sysAbnormal
+                      ? 'var(--destructive)'
+                      : 'var(--accent-coral)';
+                    const diaColor = diaAbnormal
+                      ? 'var(--destructive)'
+                      : 'var(--accent-lavender)';
+
+                    return (
+                      <g
+                        key={item.reading.id}
+                        className="cursor-pointer"
+                        onClick={() =>
+                          setSelection({
+                            kind: 'bp_reading',
+                            reading: item.reading,
+                          })
+                        }
+                        onMouseEnter={() =>
+                          setSelection({
+                            kind: 'bp_reading',
+                            reading: item.reading,
+                          })
+                        }
+                      >
+                        {/* Subtle pulse-pressure connector bar on selected point (or lone point) */}
+                        {item.ySys !== null &&
+                          item.yDia !== null &&
+                          (isSelected ||
+                            geometry.plottedReadings.length === 1) && (
+                            <line
+                              x1={item.x}
+                              y1={item.ySys}
+                              x2={item.x}
+                              y2={item.yDia}
+                              stroke="var(--accent-coral)"
+                              strokeOpacity={isSelected ? '0.45' : '0.35'}
+                              strokeWidth={
+                                geometry.plottedReadings.length === 1
+                                  ? '4'
+                                  : '1.8'
+                              }
+                              strokeDasharray={
+                                geometry.plottedReadings.length === 1
+                                  ? undefined
+                                  : '2 2'
+                              }
+                              strokeLinecap="round"
+                            />
+                          )}
+
+                        {/* Systolic dot */}
+                        {item.ySys !== null && (
+                          <>
+                            {isSelected && (
+                              <circle
+                                cx={item.x}
+                                cy={item.ySys}
+                                r={10.5}
+                                fill={sysColor}
+                                opacity="0.18"
+                              />
+                            )}
+                            <circle
+                              cx={item.x}
+                              cy={item.ySys}
+                              r={isSelected ? 5.4 : 4.2}
+                              fill="var(--card)"
+                              stroke={sysColor}
+                              strokeWidth={sysAbnormal ? '2.5' : '2.2'}
+                            />
+                            <circle
+                              cx={item.x}
+                              cy={item.ySys}
+                              r={16}
+                              fill="transparent"
+                            />
+                          </>
+                        )}
+
+                        {/* Diastolic dot */}
+                        {item.yDia !== null && (
+                          <>
+                            {isSelected && (
+                              <circle
+                                cx={item.x}
+                                cy={item.yDia}
+                                r={10.5}
+                                fill={diaColor}
+                                opacity="0.18"
+                              />
+                            )}
+                            <circle
+                              cx={item.x}
+                              cy={item.yDia}
+                              r={isSelected ? 5.2 : 4.0}
+                              fill="var(--card)"
+                              stroke={diaColor}
+                              strokeWidth={diaAbnormal ? '2.5' : '2.1'}
+                            />
+                            <circle
+                              cx={item.x}
+                              cy={item.yDia}
+                              r={16}
+                              fill="transparent"
+                            />
+                          </>
+                        )}
+                      </g>
+                    );
+                  })}
+                </>
+              ) : (
+                /* SINGLE-METRIC CURVE + AREA FILL */
+                <>
+                  {geometry.areaPath && (
+                    <path d={geometry.areaPath} fill={`url(#${areaGradId})`} />
+                  )}
+                  {geometry.linePath && (
+                    <path
+                      d={geometry.linePath}
+                      fill="none"
+                      stroke="var(--accent-lavender)"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+
+                  {geometry.plottedPoints.map((pt) => {
+                    const abnormal = isAbnormalFlag(pt.point.abnormal_flag);
+                    const isSelected =
+                      selection?.kind === 'point' &&
+                      selection.point.observation_id ===
+                        pt.point.observation_id;
+                    const ptColor = abnormal
+                      ? 'var(--destructive)'
+                      : 'var(--accent-lavender)';
+
+                    return (
+                      <g
+                        key={pt.point.observation_id}
+                        className="cursor-pointer"
+                        onClick={() =>
+                          setSelection({ kind: 'point', point: pt.point })
+                        }
+                        onMouseEnter={() =>
+                          setSelection({ kind: 'point', point: pt.point })
+                        }
+                      >
+                        {isSelected && (
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={11}
+                            fill={ptColor}
+                            opacity="0.18"
+                          />
+                        )}
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={isSelected ? 5.6 : 4.3}
+                          fill="var(--card)"
+                          stroke={ptColor}
+                          strokeWidth={abnormal ? '2.5' : '2.2'}
+                        />
+                        <circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
+                      </g>
+                    );
+                  })}
+                </>
+              )}
 
               {/* Compact medication adherence event track below plot */}
               <line
@@ -861,10 +1405,27 @@ export function TrendMedChart({
 
           {/* Crisp Legend Row */}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border-2 border-accent-lavender bg-card" />
-              <span>常规读数</span>
-            </span>
+            {activeTrack.kind === 'bp_pair' ? (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full border-2 border-accent-coral bg-card" />
+                  <span>高压（收缩压）</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full border-2 border-accent-lavender bg-card" />
+                  <span>低压（舒张压）</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-4 rounded-xs bg-gradient-to-b from-accent-coral/35 to-accent-lavender/30" />
+                  <span>脉压带</span>
+                </span>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full border-2 border-accent-lavender bg-card" />
+                <span>常规读数</span>
+              </span>
+            )}
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border-2 border-destructive bg-card" />
               <span>报告标注异常</span>
@@ -891,10 +1452,97 @@ export function TrendMedChart({
             </span>
           </div>
 
-          {/* Interactive Point / Marker Inspector */}
+          {/* Interactive Point / Paired BP / Marker Inspector */}
           {selection && (
             <InnerCard className="mt-3.5 border-border/80 bg-surface-subtle/55 p-4 shadow-none dark:bg-surface-subtle/60">
-              {selection.kind === 'point' ? (
+              {selection.kind === 'bp_reading' ? (
+                (() => {
+                  const r = selection.reading;
+                  const sysStr = r.sys ? r.sys.point.value_raw : '—';
+                  const diaStr = r.dia ? r.dia.point.value_raw : '—';
+                  const combined =
+                    r.sys && r.dia
+                      ? classifyBloodPressure(r.sys.val, r.dia.val)
+                      : null;
+                  const stageIcon =
+                    combined?.stageTone === 'sage'
+                      ? CheckCircle2
+                      : combined?.stageTone === 'lavender'
+                        ? ArrowDownCircle
+                        : combined?.stageTone === 'coral'
+                          ? Activity
+                          : combined?.stageTone === 'warning'
+                            ? AlertTriangle
+                            : AlertCircle;
+
+                  return (
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="flex items-baseline gap-1 text-foreground tabular-nums">
+                            <span className="text-2xl font-light tracking-[-0.03em]">
+                              {sysStr} / {diaStr}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {activeTrack.unitRaw}
+                            </span>
+                          </span>
+
+                          {combined && (
+                            <StatusPill
+                              tone={combined.stageTone}
+                              icon={stageIcon}
+                              label={combined.stageLabel}
+                            />
+                          )}
+
+                          {r.sys && r.dia && (
+                            <span className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground tabular-nums">
+                              脉压差 {Math.round(r.sys.val - r.dia.val)}{' '}
+                              {activeTrack.unitRaw}
+                            </span>
+                          )}
+
+                          <span className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                            {contextTagLabel(r.contextTag)}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          采样时间：{formatDateTime(r.sampledAt)} ({r.sampledTz}
+                          ) · 设备：{activeTrack.deviceLabel} · 正常参考 高压
+                          &lt;120 / 低压 &lt;80 {activeTrack.unitRaw}
+                        </p>
+                      </div>
+
+                      {nearbyMarkers.length > 0 && (
+                        <div className="shrink-0 space-y-1.5 border-t border-border pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
+                          <p className="text-[11px] font-medium text-muted-foreground">
+                            前后 7 日关联用药事件
+                          </p>
+                          <div className="space-y-1">
+                            {nearbyMarkers.map((m) => (
+                              <p
+                                key={m.id}
+                                className="flex items-center gap-1.5 text-[11px] text-foreground tabular-nums"
+                              >
+                                <Pill className="h-3 w-3 shrink-0 text-accent-coral stroke-[1.6]" />
+                                <span className="font-medium">
+                                  {m.medication_name}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  {markerTypeLabel(m.event_type)} (
+                                  {formatShortDate(m.occurred_at)})
+                                </span>
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
+              ) : selection.kind === 'point' ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -910,19 +1558,25 @@ export function TrendMedChart({
                         <StatusPill
                           tone="abnormal"
                           icon={AlertCircle}
-                          label={abnormalFlagLabel(selection.point.abnormal_flag)}
+                          label={abnormalFlagLabel(
+                            selection.point.abnormal_flag,
+                          )}
                         />
                       ) : selection.point.abnormal_flag === 'normal' ? (
                         <StatusPill
                           tone="sage"
                           icon={CheckCircle2}
-                          label={abnormalFlagLabel(selection.point.abnormal_flag)}
+                          label={abnormalFlagLabel(
+                            selection.point.abnormal_flag,
+                          )}
                         />
                       ) : (
                         <StatusPill
                           tone="no_data"
                           icon={MinusCircle}
-                          label={abnormalFlagLabel(selection.point.abnormal_flag)}
+                          label={abnormalFlagLabel(
+                            selection.point.abnormal_flag,
+                          )}
                         />
                       )}
                       <span className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
@@ -932,9 +1586,10 @@ export function TrendMedChart({
                     <p className="text-xs text-muted-foreground tabular-nums">
                       采样时间：{formatDateTime(selection.point.sampled_at)} (
                       {selection.point.sampled_tz}) · 设备：
-                      {activeSeries.source_device_label || activeSeries.source_device}
-                      {activeSeries.ref_range_raw
-                        ? ` · 参考范围 ${activeSeries.ref_range_raw}`
+                      {activeTrack.deviceLabel}
+                      {activeTrack.kind === 'single' &&
+                      activeTrack.series.ref_range_raw
+                        ? ` · 参考范围 ${activeTrack.series.ref_range_raw}`
                         : ' · 参考范围未提供'}
                     </p>
                   </div>
@@ -951,7 +1606,9 @@ export function TrendMedChart({
                             className="flex items-center gap-1.5 text-[11px] text-foreground tabular-nums"
                           >
                             <Pill className="h-3 w-3 shrink-0 text-accent-coral stroke-[1.6]" />
-                            <span className="font-medium">{m.medication_name}</span>
+                            <span className="font-medium">
+                              {m.medication_name}
+                            </span>
                             <span className="text-muted-foreground">
                               {markerTypeLabel(m.event_type)} (
                               {formatShortDate(m.occurred_at)})
@@ -995,7 +1652,9 @@ export function TrendMedChart({
                     </div>
                     <p className="text-xs text-muted-foreground tabular-nums">
                       发生时间：{formatDateTime(selection.marker.occurred_at)}
-                      {selection.marker.notes ? ` · ${selection.marker.notes}` : ''}
+                      {selection.marker.notes
+                        ? ` · ${selection.marker.notes}`
+                        : ''}
                     </p>
                   </div>
                 </div>

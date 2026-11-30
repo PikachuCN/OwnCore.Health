@@ -36,7 +36,7 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import { BodyAtlasSvg } from '@/components/BodyAtlasSvg';
+import { BodyAtlas3D } from '@/components/BodyAtlas3D';
 import {
   MedicationPicker,
   type MedicationSelection,
@@ -535,9 +535,19 @@ export function OverviewPage({
     }
   }
 
-  const overview = overviewQuery.data;
-  const timelineItems = timelineQuery.data?.items ?? [];
-  const bodyRegions = overview?.body_regions ?? [];
+  const safeOverview =
+    overviewQuery.data && overviewQuery.data.person.id === person.id
+      ? overviewQuery.data
+      : undefined;
+  const isOverviewLoading =
+    overviewQuery.isPending || (!overviewQuery.isError && !safeOverview);
+
+  const timelineItems = useMemo(() => {
+    const raw = timelineQuery.data?.items ?? [];
+    return raw.filter((item) => item.person_id === person.id);
+  }, [timelineQuery.data?.items, person.id]);
+
+  const bodyRegions = safeOverview?.body_regions ?? [];
 
   // Auto-default selectedRegion to highest-priority region with data
   const effectiveSelectedRegion = useMemo(() => {
@@ -568,7 +578,7 @@ export function OverviewPage({
 
   // Latest 2-3 unit-separated readings for Left Column quick summary
   const latestReadings = useMemo(() => {
-    const seriesList = overview?.metric_series ?? [];
+    const seriesList = safeOverview?.metric_series ?? [];
     const results: {
       seriesKey: string;
       metricName: string;
@@ -601,7 +611,7 @@ export function OverviewPage({
     }
 
     return results.slice(0, 3);
-  }, [overview?.metric_series]);
+  }, [safeOverview?.metric_series]);
 
   // Other parallel non-selected regions with data (Section 3A: never hide parallel topics)
   const otherFocusRegions = useMemo(() => {
@@ -620,7 +630,7 @@ export function OverviewPage({
 
   // Linked upcoming follow-ups for the currently selected region
   const regionFollowUps = useMemo<FollowUp[]>(() => {
-    const upcoming = overview?.upcoming_follow_ups ?? [];
+    const upcoming = safeOverview?.upcoming_follow_ups ?? [];
     const exact = upcoming.filter(
       (fu) => fu.body_region === activeRegionCard.region_code,
     );
@@ -629,7 +639,7 @@ export function OverviewPage({
       fu.title.includes(activeRegionCard.region_label),
     );
   }, [
-    overview?.upcoming_follow_ups,
+    safeOverview?.upcoming_follow_ups,
     activeRegionCard.region_code,
     activeRegionCard.region_label,
   ]);
@@ -688,21 +698,7 @@ export function OverviewPage({
     return yearGroups.find((g) => g.year === selectedYear) ?? null;
   }, [selectedYear, yearGroups]);
 
-  if (overviewQuery.isPending) {
-    return (
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="h-[540px] animate-pulse rounded-[24px] border border-border bg-card lg:col-span-3" />
-          <div className="h-[540px] animate-pulse rounded-[26px] border border-border bg-card lg:col-span-5" />
-          <div className="h-[540px] animate-pulse rounded-[24px] border border-border bg-card lg:col-span-4" />
-        </div>
-        <div className="h-14 animate-pulse rounded-full border border-border bg-card" />
-        <div className="h-72 animate-pulse rounded-[22px] border border-border bg-card" />
-      </div>
-    );
-  }
-
-  if (overviewQuery.isError || !overview) {
+  if (overviewQuery.isError && !safeOverview) {
     const err = overviewQuery.error;
     if (err instanceof ApiError && err.isNetworkError) {
       return (
@@ -722,11 +718,11 @@ export function OverviewPage({
     );
   }
 
-  const totalRegions = overview.body_regions.length;
-  const trackedRegions = overview.body_regions.filter(
+  const totalRegions = bodyRegions.length;
+  const trackedRegions = bodyRegions.filter(
     (r) => r.status !== 'no_data',
   ).length;
-  const nextFollowUp = overview.upcoming_follow_ups[0] ?? null;
+  const nextFollowUp = safeOverview?.upcoming_follow_ups[0] ?? null;
   const primaryRegionFollowUp = regionFollowUps[0] ?? null;
   const sourceItemForRegion =
     (latestRegionItem?.attachment_id ? latestRegionItem : null) ??
@@ -735,10 +731,19 @@ export function OverviewPage({
     ? buildSourceTarget(person.id, sourceItemForRegion)
     : null;
 
+  const activeMeds = safeOverview?.active_medications ?? [];
+  const personAllPlans = (allPlansQuery.data?.items ?? []).filter(
+    (p) => p.person_id === person.id,
+  );
   const displayedMeds = showHistoricalMeds
-    ? allPlansQuery.data?.items ?? overview.active_medications
-    : overview.active_medications;
-  const pickerPlans = allPlansQuery.data?.items ?? overview.active_medications;
+    ? personAllPlans.length > 0 || allPlansQuery.isSuccess
+      ? personAllPlans
+      : activeMeds
+    : activeMeds;
+  const pickerPlans =
+    personAllPlans.length > 0 || allPlansQuery.isSuccess
+      ? personAllPlans
+      : activeMeds;
 
   // --- Shared Composable Sub-Sections ---
 
@@ -761,9 +766,11 @@ export function OverviewPage({
         <p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
           {person.relation_label ? `${person.relation_label} · ` : ''}
           资料更新至{' '}
-          {overview.data_updated_at
-            ? formatDate(overview.data_updated_at)
-            : '暂无资料'}
+          {safeOverview?.data_updated_at
+            ? formatDate(safeOverview.data_updated_at)
+            : isOverviewLoading
+              ? '同步中...'
+              : '暂无资料'}
         </p>
         {person.birth_date && (
           <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
@@ -886,7 +893,7 @@ export function OverviewPage({
         aria-label="身体分区快速切换列表"
         className="space-y-1.5"
       >
-        {overview.body_regions.map((region) => {
+        {bodyRegions.map((region) => {
           const isSelected = region.region_code === activeRegionCard.region_code;
           const RegionIcon = getRegionIcon(region.region_code);
           const isMetabolic = region.region_code === 'metabolic';
@@ -1145,7 +1152,7 @@ export function OverviewPage({
   const otherTopicsAndPendingCard = (
     <Card className="space-y-3.5 p-4.5">
       {/* Pending Import Review Alert Banner */}
-      {overview.counts.pending_imports > 0 && (
+      {(safeOverview?.counts.pending_imports ?? 0) > 0 && (
         <div
           role="alert"
           className="flex flex-col gap-2.5 rounded-2xl border border-warning-border bg-warning-surface/80 p-3.5"
@@ -1156,7 +1163,7 @@ export function OverviewPage({
             </span>
             <div className="min-w-0 flex-1 space-y-0.5">
               <p className="text-xs font-semibold text-warning tabular-nums">
-                {overview.counts.pending_imports} 项待核对导入
+                {safeOverview?.counts.pending_imports ?? 0} 项待核对导入
               </p>
               <p className="text-[11px] leading-relaxed text-warning/90">
                 存在待人工复核的原件草稿或姓名冲突拦截，核对确认后才会发布至正式档案。
@@ -1624,13 +1631,47 @@ export function OverviewPage({
       aria-label="指标趋势与用药影响叠加曲线"
       className="scroll-mt-24"
     >
-      <TrendMedChart
-        key={person.id}
-        seriesList={overview.metric_series}
-        medicationMarkers={overview.medication_markers}
-      />
+      {safeOverview ? (
+        <TrendMedChart
+          key={person.id}
+          seriesList={safeOverview.metric_series}
+          medicationMarkers={safeOverview.medication_markers}
+        />
+      ) : (
+        <div className="h-72 animate-pulse rounded-[22px] border border-border bg-card" />
+      )}
     </section>
   );
+
+  const leftPanelSkeleton = (
+    <div className="space-y-4">
+      <div className="space-y-2 border-t border-border/80 pt-4">
+        <div className="h-3.5 w-24 animate-pulse rounded-full bg-surface-subtle" />
+        <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle/80" />
+        <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle/60" />
+      </div>
+      <div className="space-y-2 border-t border-border/80 pt-4">
+        <div className="h-3.5 w-24 animate-pulse rounded-full bg-surface-subtle" />
+        {[0, 1, 2, 3, 4].map((idx) => (
+          <div
+            key={idx}
+            className="h-10 animate-pulse rounded-2xl bg-surface-subtle/75"
+          />
+        ))}
+      </div>
+    </div>
+  );
+
+  const rightPanelSkeleton = (
+    <div className="space-y-4">
+      <div className="h-[260px] animate-pulse rounded-[22px] border border-border bg-card" />
+      <div className="h-[150px] animate-pulse rounded-[22px] border border-border bg-card" />
+      <div className="h-[160px] animate-pulse rounded-[22px] border border-border bg-card" />
+    </div>
+  );
+
+  const atlasRegionsProp = safeOverview?.body_regions ?? [];
+  const atlasSelectedRegionProp = safeOverview ? effectiveSelectedRegion : null;
 
   return (
     <div className="space-y-5">
@@ -1648,20 +1689,25 @@ export function OverviewPage({
             {/* Left Column (lg:col-span-3): Member Profile, Core Vitals & Accessible 6-Region List */}
             <Card className="flex flex-col gap-5 rounded-[24px] p-5 md:col-span-5 lg:col-span-3">
               {memberProfileHeader}
-              <div className="border-t border-border/80 pt-4">
-                {coreMetricsQuickView}
-              </div>
-              <div className="border-t border-border/80 pt-4">
-                {regionDirectoryList}
-              </div>
+              {isOverviewLoading ? (
+                leftPanelSkeleton
+              ) : (
+                <>
+                  <div className="border-t border-border/80 pt-4">
+                    {coreMetricsQuickView}
+                  </div>
+                  <div className="border-t border-border/80 pt-4">
+                    {regionDirectoryList}
+                  </div>
+                </>
+              )}
             </Card>
 
-            {/* Center Column (lg:col-span-5): Interactive 2D Body Atlas Stage */}
+            {/* Center Column (lg:col-span-5): Persistent 3D Porcelain-Glass Body Atlas Stage (never unmounted on person switch) */}
             <div className="surface-card rounded-[26px] md:col-span-7 lg:col-span-5">
-              <BodyAtlasSvg
-                key={person.id}
-                regions={overview.body_regions}
-                selectedRegionCode={effectiveSelectedRegion}
+              <BodyAtlas3D
+                regions={atlasRegionsProp}
+                selectedRegionCode={atlasSelectedRegionProp}
                 onSelectRegion={setSelectedRegion}
                 showLeaderLine
               />
@@ -1669,14 +1715,24 @@ export function OverviewPage({
 
             {/* Right Column (lg:col-span-4): Focused Region Detail + Other Parallel Topics + Active Meds */}
             <div className="space-y-4 md:col-span-12 lg:col-span-4">
-              {selectedRegionDetailCard}
-              {otherTopicsAndPendingCard}
-              {activeMedsCard}
+              {isOverviewLoading ? (
+                rightPanelSkeleton
+              ) : (
+                <>
+                  {selectedRegionDetailCard}
+                  {otherTopicsAndPendingCard}
+                  {activeMedsCard}
+                </>
+              )}
             </div>
           </section>
 
           {/* Bottom Yearly Timeline Dock */}
-          {yearlyTimelineDock}
+          {isOverviewLoading ? (
+            <div className="h-14 animate-pulse rounded-full border border-border bg-card" />
+          ) : (
+            yearlyTimelineDock
+          )}
 
           {/* Full-Width Embedded Medication-Impact Curve */}
           {trendMedChartSection}
@@ -1688,79 +1744,106 @@ export function OverviewPage({
           <Card className="space-y-3.5 rounded-[22px] p-4">
             {memberProfileHeader}
             <div className="border-t border-border/80 pt-3">
-              {coreMetricsQuickView}
+              {isOverviewLoading ? (
+                <div className="space-y-2">
+                  <div className="h-3.5 w-24 animate-pulse rounded-full bg-surface-subtle" />
+                  <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle/75" />
+                </div>
+              ) : (
+                coreMetricsQuickView
+              )}
             </div>
           </Card>
 
-          {/* 2. Interactive Compact Body Atlas + Accessible Region Selector Chips */}
+          {/* 2. Persistent Compact 3D Body Atlas + Accessible Region Selector Chips */}
           <div className="space-y-2.5">
             <div className="surface-card rounded-[26px]">
-              <BodyAtlasSvg
-                key={person.id}
-                regions={overview.body_regions}
-                selectedRegionCode={effectiveSelectedRegion}
+              <BodyAtlas3D
+                regions={atlasRegionsProp}
+                selectedRegionCode={atlasSelectedRegionProp}
                 onSelectRegion={setSelectedRegion}
                 compact
                 showLeaderLine={false}
               />
             </div>
-            {/* Accessible touch chips so mobile never relies solely on tapping SVG hotspots */}
-            <div
-              role="group"
-              aria-label="身体分区快捷切换"
-              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5"
-            >
-              {overview.body_regions.map((region) => {
-                const active =
-                  region.region_code === activeRegionCard.region_code;
-                return (
-                  <button
-                    key={region.region_code}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedRegion(region.region_code)}
-                    className={cn(
-                      'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all',
-                      active
-                        ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
-                        : 'border-border bg-card text-foreground',
-                    )}
-                  >
-                    <span>{region.region_label}</span>
-                    {region.status === 'report_abnormal' && (
-                      <AlertCircle
-                        className={cn(
-                          'h-3 w-3 stroke-[1.8]',
-                          active ? 'text-accent-coral' : 'text-destructive',
-                        )}
-                        aria-hidden="true"
-                      />
-                    )}
-                    {region.status === 'follow_up_needed' && (
-                      <Clock
-                        className={cn(
-                          'h-3 w-3 stroke-[1.8]',
-                          active ? 'text-[#f5c678]' : 'text-warning',
-                        )}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            {/* Accessible touch chips so mobile never relies solely on tapping 3D hotspots */}
+            {isOverviewLoading ? (
+              <div className="flex items-center gap-1.5 overflow-hidden px-0.5 py-0.5">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-7 w-20 shrink-0 animate-pulse rounded-full bg-surface-subtle"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div
+                role="group"
+                aria-label="身体分区快捷切换"
+                className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5"
+              >
+                {bodyRegions.map((region) => {
+                  const active =
+                    region.region_code === activeRegionCard.region_code;
+                  return (
+                    <button
+                      key={region.region_code}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedRegion(region.region_code)}
+                      className={cn(
+                        'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all',
+                        active
+                          ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
+                          : 'border-border bg-card text-foreground',
+                      )}
+                    >
+                      <span>{region.region_label}</span>
+                      {region.status === 'report_abnormal' && (
+                        <AlertCircle
+                          className={cn(
+                            'h-3 w-3 stroke-[1.8]',
+                            active ? 'text-accent-coral' : 'text-destructive',
+                          )}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {region.status === 'follow_up_needed' && (
+                        <Clock
+                          className={cn(
+                            'h-3 w-3 stroke-[1.8]',
+                            active ? 'text-[#f5c678]' : 'text-warning',
+                          )}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* 3. Selected Region Detail + Pending Alert / Other Parallel Topics */}
-          {selectedRegionDetailCard}
-          {otherTopicsAndPendingCard}
+          {isOverviewLoading ? (
+            rightPanelSkeleton
+          ) : (
+            <>
+              {selectedRegionDetailCard}
+              {otherTopicsAndPendingCard}
+            </>
+          )}
 
           {/* 4. Unit-Separated Medication-Impact Curve */}
           {trendMedChartSection}
 
           {/* 5. Active Medications 1-Tap Check-In + Yearly Timeline Dock */}
-          {activeMedsCard}
-          {yearlyTimelineDock}
+          {!isOverviewLoading && (
+            <>
+              {activeMedsCard}
+              {yearlyTimelineDock}
+            </>
+          )}
         </div>
       )}
 
