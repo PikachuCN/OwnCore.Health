@@ -1521,6 +1521,9 @@ export function BodyAtlas3D({
   const onSelectRegionRef = useRef(onSelectRegion);
   onSelectRegionRef.current = onSelectRegion;
 
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
+
   const showLeaderLineRef = useRef(showLeaderLine && !compact);
   showLeaderLineRef.current = showLeaderLine && !compact;
 
@@ -1856,8 +1859,11 @@ export function BodyAtlas3D({
       side: THREE.BackSide,
     });
 
-    // Depth prepass material prevents internal shoulder/hip/neck overlapping alpha seams
+    // Depth prepass material MUST be transparent:true so Three.js runs it in the transparent pass
+    // AFTER internal organs (renderOrder 2..6) and BEFORE shellFrontMat (renderOrder 10),
+    // keeping internal 3D organs visible while preventing shoulder/hip/neck overlapping alpha seams.
     const shellDepthPrepassMat = new THREE.MeshBasicMaterial({
+      transparent: true,
       colorWrite: false,
       depthWrite: true,
       depthTest: true,
@@ -1868,9 +1874,9 @@ export function BodyAtlas3D({
     const shellFrontMat = new THREE.MeshPhysicalMaterial({
       color: initialDark ? 0x564d70 : 0xf3e8e3,
       emissive: initialDark ? 0x3c3454 : 0xf7efea,
-      emissiveIntensity: initialDark ? 0.22 : 0.08,
+      emissiveIntensity: initialDark ? 0.2 : 0.06,
       transparent: true,
-      opacity: initialDark ? 0.42 : 0.44,
+      opacity: initialDark ? 0.36 : 0.34,
       roughness: initialDark ? 0.22 : 0.24,
       metalness: 0.02,
       clearcoat: initialDark ? 0.52 : 0.45,
@@ -1949,8 +1955,8 @@ export function BodyAtlas3D({
 
       shellFrontMat.color.setHex(dark ? 0x564d70 : 0xf3e8e3);
       shellFrontMat.emissive.setHex(dark ? 0x3c3454 : 0xf7efea);
-      shellFrontMat.emissiveIntensity = dark ? 0.22 : 0.08;
-      shellFrontMat.opacity = dark ? 0.42 : 0.44;
+      shellFrontMat.emissiveIntensity = dark ? 0.2 : 0.06;
+      shellFrontMat.opacity = dark ? 0.36 : 0.34;
       shellFrontMat.roughness = dark ? 0.22 : 0.24;
       shellFrontMat.clearcoat = dark ? 0.52 : 0.45;
       shellFrontMat.clearcoatRoughness = dark ? 0.24 : 0.28;
@@ -2124,38 +2130,44 @@ export function BodyAtlas3D({
 
     let rafId = 0;
     let disposed = false;
+    let lastFrameTime = performance.now();
 
-    const animate = () => {
+    const animate = (now: number) => {
       if (disposed) return;
       rafId = window.requestAnimationFrame(animate);
 
-      // 1. Smooth Camera Fly-To Easing (shortest-angle spherical lerp)
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+      const camAlpha = 1 - Math.exp(-dt * 9.5);
+      const organAlpha = 1 - Math.exp(-dt * 8.5);
+
+      // 1. Smooth Frame-Rate-Independent Camera Fly-To Easing (shortest-angle spherical lerp)
       const goal = cameraGoalRef.current;
       if (goal) {
-        controls.target.lerp(goal.target, 0.11);
         offsetVec.copy(camera.position).sub(controls.target);
         currentSph.setFromVector3(offsetVec);
+        controls.target.lerp(goal.target, camAlpha);
 
         const dAzimuth = shortestAngleDelta(currentSph.theta, goal.azimuth);
         const dPolar = goal.polar - currentSph.phi;
         const dRadius = goal.distance - currentSph.radius;
 
-        currentSph.theta += dAzimuth * 0.11;
+        currentSph.theta += dAzimuth * camAlpha;
         currentSph.phi = clamp(
-          currentSph.phi + dPolar * 0.11,
+          currentSph.phi + dPolar * camAlpha,
           Math.PI * 0.16,
           Math.PI * 0.84,
         );
-        currentSph.radius += dRadius * 0.11;
+        currentSph.radius += dRadius * camAlpha;
 
         offsetVec.setFromSpherical(currentSph);
         camera.position.copy(controls.target).add(offsetVec);
 
         if (
-          Math.abs(dAzimuth) < 0.004 &&
-          Math.abs(dPolar) < 0.004 &&
-          Math.abs(dRadius) < 0.01 &&
-          controls.target.distanceTo(goal.target) < 0.006
+          Math.abs(dAzimuth) < 0.005 &&
+          Math.abs(dPolar) < 0.005 &&
+          Math.abs(dRadius) < 0.015 &&
+          controls.target.distanceTo(goal.target) < 0.008
         ) {
           controls.target.copy(goal.target);
           currentSph.set(goal.distance, goal.polar, goal.azimuth);
@@ -2189,21 +2201,21 @@ export function BodyAtlas3D({
         const isHov = hovered === b.code;
 
         let targetOpacity = b.baseOpacity;
-        let targetEmissive = isDarkCurrent ? 0.14 : 0.09;
+        let targetEmissive = isDarkCurrent ? 0.15 : 0.1;
 
         if (isSel) {
           targetOpacity = b.activeOpacity;
-          targetEmissive = isDarkCurrent ? 0.46 : 0.32;
+          targetEmissive = isDarkCurrent ? 0.48 : 0.34;
         } else if (isHov) {
-          targetOpacity = Math.min(0.95, b.baseOpacity + 0.14);
-          targetEmissive = isDarkCurrent ? 0.32 : 0.22;
+          targetOpacity = Math.min(0.96, b.baseOpacity + 0.14);
+          targetEmissive = isDarkCurrent ? 0.34 : 0.24;
         } else if (hasAnatomicalSelection) {
-          targetOpacity = b.dimOpacity;
-          targetEmissive = isDarkCurrent ? 0.06 : 0.03;
+          targetOpacity = Math.max(b.dimOpacity, 0.6);
+          targetEmissive = isDarkCurrent ? 0.1 : 0.06;
         }
 
-        b.currentOpacity += (targetOpacity - b.currentOpacity) * 0.12;
-        b.currentEmissive += (targetEmissive - b.currentEmissive) * 0.12;
+        b.currentOpacity += (targetOpacity - b.currentOpacity) * organAlpha;
+        b.currentEmissive += (targetEmissive - b.currentEmissive) * organAlpha;
 
         for (const m of b.materials) {
           m.opacity = b.currentOpacity;
@@ -2258,7 +2270,9 @@ export function BodyAtlas3D({
         el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
         el.style.opacity = pinOpacity.toFixed(2);
         el.style.pointerEvents = 'auto';
-        el.dataset.pillSide = px < 164 ? 'right' : 'left';
+        const nearMetabolicCorner = !compactRef.current && px < 285 && py < 205;
+        el.dataset.pillSide =
+          nearMetabolicCorner || px < 164 ? 'right' : 'left';
         el.style.zIndex = isSel
           ? '30'
           : isHov
