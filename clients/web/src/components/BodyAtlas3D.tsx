@@ -6,9 +6,9 @@ import {
   Layers,
   Minus,
   MinusCircle,
-  MoveHorizontal,
   Plus,
   RotateCcw,
+  Scan,
   User,
 } from 'lucide-react';
 import {
@@ -51,7 +51,7 @@ export interface BodyAtlas3DProps {
 }
 
 type CameraPreset = 'front' | 'back' | 'side' | 'custom';
-type FocusMode = 'full' | 'focus';
+type FocusMode = 'upper' | 'full' | 'focus';
 
 interface CameraGoal {
   target: THREE.Vector3;
@@ -84,7 +84,8 @@ const CAMERA_PRESET_ANGLES: Record<
   side: { azimuth: (65 * Math.PI) / 180, polar: Math.PI * 0.485 },
 };
 
-// Full-body framing: the standing figure fills ~90% of the canvas height at 100% zoom.
+// Full-body baseline (100% zoom) and default upper-body portrait framing (~172% zoom,
+// head through upper thighs so internal organs and torso silhouette are large and clear).
 const CAMERA_FOV_DEG = 32;
 const BODY_TOP_Y = HUMAN_LANDMARKS.headTopY;
 const BODY_FLOOR_Y = HUMAN_LANDMARKS.floorY;
@@ -100,10 +101,32 @@ const BASE_FULL_DISTANCE =
   (FULL_BODY_FILL_RATIO *
     2 *
     Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV_DEG / 2)));
+
+const UPPER_TOP_Y = BODY_TOP_Y + 0.05;
+const UPPER_BOTTOM_Y = HUMAN_LANDMARKS.crotch.y - 0.3;
+const UPPER_BODY_FILL_RATIO = 0.94;
+const BASE_UPPER_TARGET = new THREE.Vector3(
+  0,
+  (UPPER_TOP_Y + UPPER_BOTTOM_Y) / 2 - 0.02,
+  0,
+);
+const BASE_UPPER_DISTANCE =
+  (UPPER_TOP_Y - UPPER_BOTTOM_Y) /
+  (UPPER_BODY_FILL_RATIO *
+    2 *
+    Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV_DEG / 2)));
+
 const MIN_ZOOM_PERCENT = 80;
 const MAX_ZOOM_PERCENT = 280;
 const ZOOM_STEP_PERCENT = 20;
 const PILL_EDGE_CLEARANCE = 172;
+const BASE_UPPER_ZOOM_PERCENT = Math.min(
+  MAX_ZOOM_PERCENT,
+  Math.max(
+    MIN_ZOOM_PERCENT,
+    Math.round((BASE_FULL_DISTANCE / BASE_UPPER_DISTANCE) * 100),
+  ),
+);
 
 interface StudioLightingPalette {
   exposure: number;
@@ -442,8 +465,10 @@ export function BodyAtlas3D({
     () => !detectWebGLSupport(),
   );
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('front');
-  const [focusMode, setFocusMode] = useState<FocusMode>('full');
-  const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [focusMode, setFocusMode] = useState<FocusMode>('upper');
+  const [zoomPercent, setZoomPercent] = useState<number>(
+    BASE_UPPER_ZOOM_PERCENT,
+  );
   const [hoveredCode, setHoveredCode] = useState<AnatomicalRegionCode | null>(
     null,
   );
@@ -502,7 +527,7 @@ export function BodyAtlas3D({
   const cameraGoalRef = useRef<CameraGoal | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const zoomReportedRef = useRef<number>(100);
+  const zoomReportedRef = useRef<number>(BASE_UPPER_ZOOM_PERCENT);
 
   const flyToGoal = useCallback((goal: CameraGoal) => {
     cameraGoalRef.current = {
@@ -523,10 +548,10 @@ export function BodyAtlas3D({
     const controls = controlsRef.current;
     if (!camera || !controls) {
       return {
-        target: BASE_FULL_TARGET.clone(),
+        target: BASE_UPPER_TARGET.clone(),
         azimuth: 0,
-        polar: Math.PI * 0.485,
-        distance: BASE_FULL_DISTANCE,
+        polar: FULL_VIEW_POLAR,
+        distance: BASE_UPPER_DISTANCE,
       };
     }
     const offset = camera.position.clone().sub(controls.target);
@@ -556,12 +581,12 @@ export function BodyAtlas3D({
           };
         }
       }
-      // Systemic metabolic or unselected fallback: calm torso overview
+      // Systemic metabolic or unselected fallback: calm upper-body overview
       return {
-        target: new THREE.Vector3(0, 0.42, 0),
+        target: BASE_UPPER_TARGET.clone(),
         azimuth: 0,
-        polar: Math.PI * 0.485,
-        distance: 4.8,
+        polar: FULL_VIEW_POLAR,
+        distance: BASE_UPPER_DISTANCE,
       };
     },
     [],
@@ -601,13 +626,24 @@ export function BodyAtlas3D({
     [flyToGoal, getCurrentSpherical],
   );
 
+  const handleSelectUpperMode = useCallback(() => {
+    setFocusMode('upper');
+    const current = getCurrentSpherical();
+    flyToGoal({
+      target: BASE_UPPER_TARGET,
+      azimuth: current.azimuth,
+      polar: FULL_VIEW_POLAR,
+      distance: BASE_UPPER_DISTANCE,
+    });
+  }, [flyToGoal, getCurrentSpherical]);
+
   const handleSelectFullMode = useCallback(() => {
     setFocusMode('full');
     const current = getCurrentSpherical();
     flyToGoal({
       target: BASE_FULL_TARGET,
       azimuth: current.azimuth,
-      polar: Math.PI * 0.485,
+      polar: FULL_VIEW_POLAR,
       distance: BASE_FULL_DISTANCE,
     });
   }, [flyToGoal, getCurrentSpherical]);
@@ -646,13 +682,13 @@ export function BodyAtlas3D({
   );
 
   const handleReset = useCallback(() => {
-    setFocusMode('full');
+    setFocusMode('upper');
     setCameraPreset('front');
     flyToGoal({
-      target: BASE_FULL_TARGET,
+      target: BASE_UPPER_TARGET,
       azimuth: 0,
-      polar: Math.PI * 0.485,
-      distance: BASE_FULL_DISTANCE,
+      polar: FULL_VIEW_POLAR,
+      distance: BASE_UPPER_DISTANCE,
     });
   }, [flyToGoal]);
 
@@ -712,17 +748,17 @@ export function BodyAtlas3D({
       40,
     );
     const initialSph = new THREE.Spherical(
-      BASE_FULL_DISTANCE,
+      BASE_UPPER_DISTANCE,
       FULL_VIEW_POLAR,
       0,
     );
     camera.position
-      .copy(BASE_FULL_TARGET)
+      .copy(BASE_UPPER_TARGET)
       .add(new THREE.Vector3().setFromSpherical(initialSph));
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, domCanvas);
-    controls.target.copy(BASE_FULL_TARGET);
+    controls.target.copy(BASE_UPPER_TARGET);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
@@ -1262,14 +1298,14 @@ export function BodyAtlas3D({
         // Calm studio mist: light cool-gray radial (Light) / warm deep-plum radial (Dark)
         'bg-[radial-gradient(ellipse_90%_75%_at_50%_40%,#e9e8ec_0%,#dad9df_50%,#c9c8cf_100%)]',
         'dark:bg-[radial-gradient(ellipse_88%_72%_at_50%_40%,rgba(122,106,172,0.26)_0%,rgba(38,32,54,0.97)_50%,rgba(22,19,31,1)_100%)]',
-        compact ? 'h-auto' : 'h-[560px] xl:h-[590px]',
+        compact ? 'h-auto' : 'h-full min-h-[560px]',
       )}
     >
       {/* Top Bar: Title + Front/Back/Side 3D Camera Presets + Attention Counter */}
       <div
         className={cn(
           'relative z-20 flex items-center justify-between gap-2',
-          compact ? 'px-3 pt-2.5 pb-1' : 'px-4 pt-3.5 pb-1.5',
+          compact ? 'px-3 pt-2.5 pb-1' : 'px-4 pt-3 pb-1',
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
@@ -1317,9 +1353,9 @@ export function BodyAtlas3D({
         className={cn(
           'z-20',
           compact
-            ? 'relative mx-3 mt-1.5 mb-0.5'
-            : // Lower-left corner beside the narrow legs: clear of torso pins and tooltip pills
-              'absolute bottom-[64px] left-3.5',
+            ? 'relative mx-3 mt-1 mb-0.5'
+            : // Upper-left open space beside the head: clear of arms/hands in 上半身 view and clear of thyroid pins
+              'absolute top-[52px] left-3.5',
         )}
       >
         <button
@@ -1330,8 +1366,8 @@ export function BodyAtlas3D({
           className={cn(
             'group text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
             compact
-              ? 'flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2'
-              : 'flex max-w-[174px] flex-col items-start gap-1.5 rounded-[18px] px-3 py-2.5',
+              ? 'flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-1.5'
+              : 'flex max-w-[158px] flex-col items-start gap-1 rounded-[16px] px-2.5 py-2',
             'border backdrop-blur-md',
             metabolicSelected
               ? 'border-primary/40 bg-card/96 shadow-[0_10px_28px_-12px_rgba(35,30,48,0.28)] ring-2 ring-accent-lavender/35 dark:border-primary/50 dark:bg-card/95'
@@ -1377,7 +1413,7 @@ export function BodyAtlas3D({
               <div className="flex w-full items-center gap-1.5">
                 <span
                   className={cn(
-                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border',
+                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
                     metabolicStatus === 'report_abnormal' &&
                       'border-destructive-border bg-destructive-surface text-destructive',
                     metabolicStatus === 'follow_up_needed' &&
@@ -1389,21 +1425,21 @@ export function BodyAtlas3D({
                   )}
                 >
                   <Layers
-                    className="h-3.5 w-3.5 stroke-[1.6]"
+                    className="h-3 w-3 stroke-[1.6]"
                     aria-hidden="true"
                   />
                 </span>
-                <span className="truncate text-xs font-semibold tracking-[-0.01em] text-foreground">
+                <span className="truncate text-[11.5px] font-semibold tracking-[-0.01em] text-foreground">
                   {metabolicLabel}
                 </span>
               </div>
 
-              <div className="origin-left scale-[0.92]">
+              <div className="origin-left scale-[0.88]">
                 <BodyRegionStatusPill status={metabolicStatus} />
               </div>
 
-              <p className="text-[10.5px] leading-snug text-muted-foreground">
-                全身性代谢指标 · 非单一脏器
+              <p className="text-[10px] leading-tight text-muted-foreground">
+                全身指标 · 非单一脏器
               </p>
             </>
           )}
@@ -1416,10 +1452,10 @@ export function BodyAtlas3D({
         role="region"
         aria-label="三维交互身体图谱，可拖拽旋转 360 度、缩放并点击部位查看档案记录"
         className={cn(
-          // Desktop: canvas spans the whole stage so the full body can fill ~90% of its height;
+          // Desktop: canvas spans the whole stage so the upper-body portrait fills the hero frame;
           // compact: canvas sits below the in-flow metabolic capsule.
           compact
-            ? 'relative z-0 h-[min(58vh,440px)] min-h-[320px] w-full shrink-0'
+            ? 'relative z-0 h-[min(50vh,380px)] min-h-[300px] w-full shrink-0'
             : 'absolute inset-0 z-0 h-full w-full',
           cursorStyle === 'pointer' && 'cursor-pointer',
           cursorStyle === 'grab' && 'cursor-grab',
@@ -1578,11 +1614,11 @@ export function BodyAtlas3D({
         })}
       </div>
 
-      {/* Bottom Floating Control Toolbar (Full | Focus | - Zoom% + | Reset | Drag Hint) */}
+      {/* Bottom Floating Control Toolbar (Upper | Full | Focus | - Zoom% + | Reset) */}
       <div
         className={cn(
           'pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-1.5 px-2',
-          compact ? 'bottom-2' : 'bottom-3.5',
+          compact ? 'bottom-2' : 'bottom-3',
         )}
       >
         <div
@@ -1590,9 +1626,29 @@ export function BodyAtlas3D({
           aria-label="身体图谱三维视图与缩放控制"
           className={cn(
             'pointer-events-auto inline-flex max-w-full items-center rounded-full border border-border/90 bg-card/92 shadow-[0_8px_24px_-10px_rgba(28,25,42,0.16)] backdrop-blur-md dark:bg-card/90 dark:shadow-[0_10px_28px_-10px_rgba(0,0,0,0.58)]',
-            compact ? 'gap-0.5 px-1.5 py-1' : 'gap-1 px-2 py-1',
+            compact ? 'gap-0.5 px-1.5 py-1' : 'gap-1 px-1.5 py-1',
           )}
         >
+          {/* 上半身 default mode button */}
+          <button
+            type="button"
+            onClick={handleSelectUpperMode}
+            aria-pressed={focusMode === 'upper'}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full font-medium whitespace-nowrap transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+              compact ? 'h-7 px-2 text-[11px]' : 'h-7 px-2.5 text-xs',
+              focusMode === 'upper'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-muted-foreground hover:bg-surface-subtle hover:text-foreground',
+            )}
+          >
+            <Scan
+              className="h-3.5 w-3.5 shrink-0 stroke-[1.6]"
+              aria-hidden="true"
+            />
+            <span>上半身</span>
+          </button>
+
           {/* 全身 mode button */}
           <button
             type="button"
@@ -1600,7 +1656,7 @@ export function BodyAtlas3D({
             aria-pressed={focusMode === 'full'}
             className={cn(
               'inline-flex items-center gap-1 rounded-full font-medium whitespace-nowrap transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
-              compact ? 'h-7 px-2.5 text-[11px]' : 'h-7 px-3 text-xs',
+              compact ? 'h-7 px-2 text-[11px]' : 'h-7 px-2.5 text-xs',
               focusMode === 'full'
                 ? 'bg-primary text-primary-foreground shadow-xs'
                 : 'text-muted-foreground hover:bg-surface-subtle hover:text-foreground',
@@ -1620,7 +1676,7 @@ export function BodyAtlas3D({
             aria-pressed={focusMode === 'focus'}
             className={cn(
               'inline-flex items-center gap-1 rounded-full font-medium whitespace-nowrap transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
-              compact ? 'h-7 px-2.5 text-[11px]' : 'h-7 px-3 text-xs',
+              compact ? 'h-7 px-2 text-[11px]' : 'h-7 px-2.5 text-xs',
               focusMode === 'focus'
                 ? 'bg-primary text-primary-foreground shadow-xs'
                 : 'text-muted-foreground hover:bg-surface-subtle hover:text-foreground',
@@ -1654,7 +1710,7 @@ export function BodyAtlas3D({
             aria-live="polite"
             className={cn(
               'text-center font-medium text-foreground tabular-nums',
-              compact ? 'min-w-[36px] text-[11px]' : 'min-w-[42px] text-xs',
+              compact ? 'min-w-[34px] text-[11px]' : 'min-w-[40px] text-xs',
             )}
           >
             {zoomPercent}%
@@ -1681,7 +1737,7 @@ export function BodyAtlas3D({
             type="button"
             onClick={handleReset}
             aria-label="重置视图"
-            title="重置视图"
+            title="重置视图（返回上半身正面）"
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
           >
             <RotateCcw
@@ -1689,23 +1745,6 @@ export function BodyAtlas3D({
               aria-hidden="true"
             />
           </button>
-
-          {/* Subtle drag-to-orbit hint (desktop inline inside toolbar) */}
-          {!compact && (
-            <>
-              <span
-                className="mx-0.5 hidden h-4 w-px shrink-0 bg-border sm:inline-block"
-                aria-hidden="true"
-              />
-              <span className="hidden items-center gap-1 pr-2 pl-1 text-[11px] text-muted-foreground whitespace-nowrap sm:inline-flex">
-                <MoveHorizontal
-                  className="h-3 w-3 shrink-0 stroke-[1.6]"
-                  aria-hidden="true"
-                />
-                <span>拖拽旋转</span>
-              </span>
-            </>
-          )}
         </div>
       </div>
     </div>

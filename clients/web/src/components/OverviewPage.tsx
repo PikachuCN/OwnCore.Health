@@ -287,6 +287,10 @@ export function OverviewPage({
 
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
   const [selectedYear, setSelectedYear] = useState<string | null>(null);
+  const [rightUtilityTab, setRightUtilityTab] = useState<'meds' | 'topics'>(
+    'meds',
+  );
+  const [desktopChartOpen, setDesktopChartOpen] = useState(false);
   const [showHistoricalMeds, setShowHistoricalMeds] = useState(false);
   const [addMedOpen, setAddMedOpen] = useState(false);
   const [medDetailsExpanded, setMedDetailsExpanded] = useState(false);
@@ -313,6 +317,7 @@ export function OverviewPage({
   useEffect(() => {
     setSelectedRegion(null);
     setSelectedYear(null);
+    setRightUtilityTab('meds');
     setShowHistoricalMeds(false);
     setAddMedOpen(false);
     setStopTarget(null);
@@ -529,10 +534,13 @@ export function OverviewPage({
   }
 
   function scrollToTrendChart() {
-    const el = document.getElementById('overview-trend-chart');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    setDesktopChartOpen(true);
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById('overview-trend-chart');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
   }
 
   const safeOverview =
@@ -748,15 +756,15 @@ export function OverviewPage({
   // --- Shared Composable Sub-Sections ---
 
   const memberProfileHeader = (
-    <div className="flex items-start gap-3">
+    <div className="flex items-center gap-2.5">
       <PersonAvatar
         name={person.display_name}
         personId={person.id}
-        size="lg"
+        size="md"
       />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <h1 className="truncate text-base font-semibold tracking-[-0.015em] text-foreground">
+          <h1 className="truncate text-[15px] font-semibold tracking-[-0.015em] text-foreground">
             {person.display_name}
           </h1>
           <span className="inline-flex shrink-0 items-center rounded-full border border-accent-lavender-border bg-accent-lavender-soft px-2 py-0.5 text-[10px] font-medium text-accent-lavender-fg">
@@ -764,28 +772,24 @@ export function OverviewPage({
           </span>
         </div>
         <p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
-          {person.relation_label ? `${person.relation_label} · ` : ''}
-          资料更新至{' '}
+          {person.relation_label ? `${person.relation_label}` : '家庭档案'}
+          {person.birth_date ? ` · ${formatDate(person.birth_date)}` : ''}
+          {' · 更新 '}
           {safeOverview?.data_updated_at
-            ? formatDate(safeOverview.data_updated_at)
+            ? formatShortDate(safeOverview.data_updated_at)
             : isOverviewLoading
-              ? '同步中...'
-              : '暂无资料'}
+              ? '...'
+              : '暂无'}
         </p>
-        {person.birth_date && (
-          <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-            出生日期：{formatDate(person.birth_date)}
-          </p>
-        )}
       </div>
     </div>
   );
 
   const coreMetricsQuickView = (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-semibold tracking-[-0.01em] text-foreground">
-          核心体征快览
+          核心体征
         </h2>
         <div className="flex items-center gap-2 text-[11px]">
           <button
@@ -810,7 +814,7 @@ export function OverviewPage({
       </div>
 
       {latestReadings.length === 0 ? (
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-nodata-border bg-nodata-bg px-3 py-2.5 text-xs text-nodata-fg">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-nodata-border bg-nodata-bg px-3 py-2 text-xs text-nodata-fg">
           <span className="inline-flex items-center gap-1.5">
             <MinusCircle className="h-3.5 w-3.5 shrink-0 stroke-[1.6]" aria-hidden="true" />
             <span>暂无近期测量 · 待补录</span>
@@ -826,8 +830,9 @@ export function OverviewPage({
       ) : (
         <div
           className={cn(
-            'grid gap-2',
-            isDesktop ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2',
+            isDesktop
+              ? 'grid grid-cols-1 gap-1.5'
+              : 'no-scrollbar flex gap-2 overflow-x-auto pb-0.5',
           )}
         >
           {latestReadings.map((item) => (
@@ -840,10 +845,13 @@ export function OverviewPage({
                 }
                 scrollToTrendChart();
               }}
-              className="flex w-full items-center justify-between gap-2 rounded-2xl border border-border/85 bg-surface-subtle/55 px-3 py-2 text-left transition-colors hover:border-accent-lavender-border hover:bg-surface-subtle"
+              className={cn(
+                'flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-surface-subtle/50 px-2.5 py-1.5 text-left transition-colors hover:border-accent-lavender-border hover:bg-surface-subtle',
+                isDesktop ? 'w-full' : 'min-w-[168px] shrink-0',
+              )}
             >
               <div className="min-w-0">
-                <p className="truncate text-xs font-medium text-foreground">
+                <p className="truncate text-[11.5px] font-medium text-foreground">
                   {item.metricName}
                 </p>
                 <p className="truncate text-[10px] text-muted-foreground tabular-nums">
@@ -851,7 +859,7 @@ export function OverviewPage({
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end">
-                <span className="inline-flex items-baseline gap-1 tabular-nums">
+                <span className="inline-flex items-baseline gap-0.5 tabular-nums">
                   {item.abnormal && (
                     <AlertCircle
                       className="h-3 w-3 shrink-0 self-center text-destructive stroke-[1.8]"
@@ -860,7 +868,7 @@ export function OverviewPage({
                   )}
                   <span
                     className={cn(
-                      'text-sm font-medium tracking-[-0.02em]',
+                      'text-[13px] font-medium tracking-[-0.02em]',
                       item.abnormal ? 'text-destructive' : 'text-foreground',
                     )}
                   >
@@ -879,10 +887,10 @@ export function OverviewPage({
   );
 
   const regionDirectoryList = (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-semibold tracking-[-0.01em] text-foreground">
-          身体分区列表
+          身体分区
         </h2>
         <span className="text-[11px] text-muted-foreground tabular-nums">
           已建档 {trackedRegions}/{totalRegions}
@@ -891,7 +899,7 @@ export function OverviewPage({
       <div
         role="group"
         aria-label="身体分区快速切换列表"
-        className="space-y-1.5"
+        className="space-y-1"
       >
         {bodyRegions.map((region) => {
           const isSelected = region.region_code === activeRegionCard.region_code;
@@ -904,16 +912,16 @@ export function OverviewPage({
               aria-pressed={isSelected}
               onClick={() => setSelectedRegion(region.region_code)}
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                'flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 isSelected
                   ? 'border-primary/25 bg-accent-lavender-soft/80 text-foreground shadow-[0_3px_12px_-6px_rgba(28,25,42,0.16)] dark:border-accent-lavender-border dark:bg-accent-lavender-soft'
-                  : 'border-transparent bg-surface-subtle/45 text-foreground hover:border-border hover:bg-surface-subtle',
+                  : 'border-transparent bg-surface-subtle/40 text-foreground hover:border-border hover:bg-surface-subtle',
               )}
             >
               <span className="flex min-w-0 items-center gap-2">
                 <span
                   className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border',
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border',
                     isSelected
                       ? 'border-accent-lavender-border bg-card text-accent-lavender-fg'
                       : 'border-border/80 bg-card/85 text-muted-foreground',
@@ -946,12 +954,12 @@ export function OverviewPage({
   );
 
   const selectedRegionDetailContent = (
-    <div className="space-y-3.5">
+    <div className="space-y-2.5">
       {/* Header: Region Name + Status Pill + Record Count */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold tracking-[-0.02em] text-foreground">
+            <h2 className="text-base font-semibold tracking-[-0.02em] text-foreground">
               {activeRegionCard.region_label}
             </h2>
             {activeRegionCard.region_code === 'metabolic' && (
@@ -971,33 +979,33 @@ export function OverviewPage({
       </div>
 
       {/* 2-Column Editorial Clarity Grid: 目前情况 & 先做 / 下一步 */}
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        <InnerCard className="p-3.5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <InnerCard className="p-3">
           <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">
             目前情况
           </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-foreground">
+          <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-foreground">
             {activeRegionCard.latest_evidence || '暂无已确认记录'}
           </p>
           {activeRegionCard.status === 'report_abnormal' && (
-            <p className="mt-1.5 text-[10px] leading-snug text-destructive/85">
-              仅转述原件标注，非系统自动确诊结论
+            <p className="mt-1 text-[10px] leading-snug text-destructive/85">
+              仅转述原件标注，非自动确诊
             </p>
           )}
         </InnerCard>
 
-        <InnerCard className="p-3.5">
+        <InnerCard className="p-3">
           <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">
             先做 / 下一步
           </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-foreground">
+          <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-foreground">
             {activeRegionCard.next_step || '按需补充检查报告、检验数值或门诊记录'}
           </p>
         </InnerCard>
       </div>
 
       {/* 复查日期 & 记录依据 (with 3 dates + 1-click 查看原件) */}
-      <InnerCard className="space-y-3 p-3.5">
+      <InnerCard className="space-y-2.5 p-3">
         {/* 复查日期 */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
@@ -1015,9 +1023,9 @@ export function OverviewPage({
           </div>
 
           {primaryRegionFollowUp ? (
-            <div className="rounded-xl border border-border/80 bg-surface-subtle/55 px-3 py-2">
+            <div className="rounded-xl border border-border/80 bg-surface-subtle/55 px-2.5 py-1.5">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <p className="text-xs font-semibold text-foreground">
+                <p className="truncate text-xs font-semibold text-foreground">
                   {primaryRegionFollowUp.title}
                 </p>
                 <StatusPill
@@ -1036,7 +1044,7 @@ export function OverviewPage({
                   label={followUpStatusLabel(primaryRegionFollowUp.status)}
                 />
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
                 <span>日期：{formatDate(primaryRegionFollowUp.due_date)}</span>
                 <span aria-hidden="true">·</span>
                 <span className="rounded-full border border-border bg-card px-2 py-0 text-[10px] font-medium text-foreground">
@@ -1045,14 +1053,14 @@ export function OverviewPage({
               </div>
             </div>
           ) : (
-            <p className="text-xs text-nodata-fg">
+            <p className="text-[11px] text-nodata-fg">
               本分区暂无待办复查安排
             </p>
           )}
         </div>
 
         {/* 记录依据 + 三类日期 */}
-        <div className="space-y-2 border-t border-border/80 pt-3">
+        <div className="space-y-1.5 border-t border-border/80 pt-2.5">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
               <FileText className="h-3.5 w-3.5 stroke-[1.6]" aria-hidden="true" />
@@ -1073,8 +1081,8 @@ export function OverviewPage({
           </div>
 
           {latestRegionItem ? (
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-foreground">
+            <div className="space-y-1">
+              <p className="truncate text-xs font-medium text-foreground">
                 {latestRegionItem.title}
                 {sourceItemForRegion?.page_number
                   ? `（第 ${sourceItemForRegion.page_number} 页）`
@@ -1088,13 +1096,13 @@ export function OverviewPage({
               />
             </div>
           ) : (
-            <p className="text-xs text-nodata-fg">
+            <p className="text-[11px] text-nodata-fg">
               暂无匹配的时间线依据记录
             </p>
           )}
 
           {/* Action Row: 查看原件 + 记一笔 */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {regionSourceTarget ? (
               <Button
                 variant="primary"
@@ -1131,60 +1139,288 @@ export function OverviewPage({
 
   const selectedRegionDetailCard =
     activeRegionCard.status === 'report_abnormal' ? (
-      <AmbientCard tone="blush" className="p-4.5 sm:p-5">
+      <AmbientCard tone="blush" className="p-3.5">
         {selectedRegionDetailContent}
       </AmbientCard>
     ) : activeRegionCard.status === 'follow_up_needed' ? (
-      <AmbientCard tone="peach" className="p-4.5 sm:p-5">
+      <AmbientCard tone="peach" className="p-3.5">
         {selectedRegionDetailContent}
       </AmbientCard>
     ) : activeRegionCard.status === 'has_records' ? (
-      <AmbientCard tone="lavender" className="p-4.5 sm:p-5">
+      <AmbientCard tone="lavender" className="p-3.5">
         {selectedRegionDetailContent}
       </AmbientCard>
     ) : (
       /* no_data strictly uses neutral warm mist — NEVER sage/green */
-      <Card className="bg-surface-subtle/45 p-4.5 sm:p-5">
+      <Card className="bg-surface-subtle/45 p-3.5">
         {selectedRegionDetailContent}
       </Card>
     );
 
-  const otherTopicsAndPendingCard = (
-    <Card className="space-y-3.5 p-4.5">
-      {/* Pending Import Review Alert Banner */}
-      {(safeOverview?.counts.pending_imports ?? 0) > 0 && (
-        <div
-          role="alert"
-          className="flex flex-col gap-2.5 rounded-2xl border border-warning-border bg-warning-surface/80 p-3.5"
-        >
-          <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-card/90 text-warning">
-              <ClipboardList className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+  // Compact single-line Pending Import Alert Strip (replaces bulky multi-line warning block)
+  const compactPendingStrip =
+    (safeOverview?.counts.pending_imports ?? 0) > 0 ? (
+      <div
+        role="alert"
+        className="flex items-center justify-between gap-2.5 rounded-2xl border border-warning-border bg-warning-surface/85 px-3.5 py-2"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-card/90 text-warning">
+            <ClipboardList className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+          </span>
+          <p className="truncate text-xs font-medium text-warning tabular-nums">
+            <strong className="font-semibold">
+              {safeOverview?.counts.pending_imports ?? 0} 项待核对导入
+            </strong>
+            <span className="ml-1.5 hidden text-[11px] font-normal text-warning/85 xl:inline">
+              需人工复核后入档
             </span>
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="text-xs font-semibold text-warning tabular-nums">
-                {safeOverview?.counts.pending_imports ?? 0} 项待核对导入
-              </p>
-              <p className="text-[11px] leading-relaxed text-warning/90">
-                存在待人工复核的原件草稿或姓名冲突拦截，核对确认后才会发布至正式档案。
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center justify-end">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => onNavigate('capture')}
+          </p>
+        </div>
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => onNavigate('capture')}
+          className="h-7 shrink-0 px-2.5 text-[11px]"
+        >
+          <span>立即核对</span>
+          <ArrowRight className="h-3 w-3 stroke-[1.75]" />
+        </Button>
+      </div>
+    ) : null;
+
+  // Desktop Compact Tabbed Utility Card (在用药物 | 其他关注) — aligns Right Column height with 3D Atlas
+  const desktopCompactUtilityCard = (
+    <Card className="flex min-h-0 flex-1 flex-col rounded-[22px] p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label="在用药物与其他关注切换"
+          className="inline-flex items-center rounded-full border border-border/80 bg-surface-subtle/75 p-0.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightUtilityTab === 'meds'}
+            onClick={() => setRightUtilityTab('meds')}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-all tabular-nums',
+              rightUtilityTab === 'meds'
+                ? 'bg-card text-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <Pill className="h-3 w-3 stroke-[1.6]" aria-hidden="true" />
+            <span>在用药物</span>
+            <span className="text-[10px] text-muted-foreground">
+              {activeMeds.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightUtilityTab === 'topics'}
+            onClick={() => setRightUtilityTab('topics')}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-all tabular-nums',
+              rightUtilityTab === 'topics'
+                ? 'bg-card text-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <span>其他关注</span>
+            <span className="text-[10px] text-muted-foreground">
+              {otherFocusRegions.length}
+            </span>
+          </button>
+        </div>
+
+        {rightUtilityTab === 'meds' && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowHistoricalMeds((v) => !v)}
+              className="rounded-full border border-border bg-surface-subtle/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
-              <span>立即核对</span>
-              <ArrowRight className="h-3.5 w-3.5 stroke-[1.75]" />
-            </Button>
+              {showHistoricalMeds ? '仅在用' : '含停药'}
+            </button>
+            {canManage && (
+              <button
+                type="button"
+                onClick={openAddMedModal}
+                className="inline-flex items-center gap-0.5 rounded-full bg-primary px-2.5 py-0.5 text-[10.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                <Plus className="h-3 w-3 stroke-[1.8]" aria-hidden="true" />
+                <span>新增</span>
+              </button>
+            )}
           </div>
+        )}
+      </div>
+
+      {rightUtilityTab === 'meds' ? (
+        <div className="mt-2 flex-1 space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-[126px]">
+          {displayedMeds.length === 0 ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-nodata-border bg-nodata-bg px-3 py-2 text-xs text-nodata-fg">
+              <span>暂无用药计划</span>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={openAddMedModal}
+                  className="font-medium text-foreground hover:underline"
+                >
+                  药品库新增
+                </button>
+              )}
+            </div>
+          ) : (
+            displayedMeds.map((plan) => {
+              const isActive = plan.status === 'active';
+              return (
+                <div
+                  key={plan.id}
+                  className={cn(
+                    'flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl border border-border/80 bg-surface-subtle/45 px-2.5 py-1.5',
+                    !isActive && 'opacity-70',
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-xs font-semibold text-foreground">
+                      {plan.medication_name}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                      {plan.dose_amount}
+                      {plan.dose_unit}
+                    </span>
+                    {!isActive && (
+                      <span className="shrink-0 rounded-full border border-nodata-border bg-nodata-bg px-1.5 py-0 text-[9.5px] text-nodata-fg">
+                        {medicationPlanStatusLabel(plan.status)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    {isActive && canCheckIn && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={doseMutation.isPending}
+                          onClick={() =>
+                            doseMutation.mutate({
+                              personId: plan.person_id || person.id,
+                              plan,
+                              status: 'taken',
+                            })
+                          }
+                          className="inline-flex h-6 items-center gap-1 rounded-full bg-primary px-2.5 text-[10.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-3 w-3 stroke-[1.75]" />
+                          <span>已用</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={doseMutation.isPending}
+                          onClick={() =>
+                            doseMutation.mutate({
+                              personId: plan.person_id || person.id,
+                              plan,
+                              status: 'backfilled',
+                            })
+                          }
+                          title="补记服药"
+                          className="inline-flex h-6 items-center rounded-full border border-border bg-card px-2 text-[10.5px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                        >
+                          补记
+                        </button>
+                        <button
+                          type="button"
+                          disabled={doseMutation.isPending}
+                          onClick={() =>
+                            doseMutation.mutate({
+                              personId: plan.person_id || person.id,
+                              plan,
+                              status: 'skipped',
+                            })
+                          }
+                          title="跳过本次（不自动建议补服）"
+                          className="inline-flex h-6 items-center rounded-full border border-border bg-card px-2 text-[10.5px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                        >
+                          跳过
+                        </button>
+                      </>
+                    )}
+                    {isActive && canManage && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStopTarget(plan);
+                          setStopReason('');
+                        }}
+                        className="rounded-full px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-destructive-surface hover:text-destructive"
+                      >
+                        停药
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <p className="pt-0.5 text-[10px] text-muted-foreground">
+            未打卡保持「未知」，绝不误标漏服；停药保留全部历史。
+          </p>
+        </div>
+      ) : (
+        <div className="mt-2 flex-1 space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-[126px]">
+          {otherFocusRegions.length === 0 ? (
+            <div className="rounded-xl border border-nodata-border bg-nodata-bg px-3 py-2.5 text-xs text-nodata-fg">
+              其余身体分区当前暂无已确认记录。
+            </div>
+          ) : (
+            otherFocusRegions.map((region) => {
+              const Icon = getRegionIcon(region.region_code);
+              return (
+                <button
+                  key={region.region_code}
+                  type="button"
+                  onClick={() => setSelectedRegion(region.region_code)}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-border/80 bg-surface-subtle/45 px-2.5 py-2 text-left transition-colors hover:border-accent-lavender-border hover:bg-surface-subtle"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
+                      <Icon className="h-3.5 w-3.5 stroke-[1.6]" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-foreground">
+                          {region.region_label}
+                        </span>
+                        <CompactRegionStatusBadge status={region.status} />
+                      </div>
+                      <p className="line-clamp-1 text-[10.5px] text-muted-foreground">
+                        {region.latest_evidence || region.next_step || '点击查看详情'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground stroke-[1.6]"
+                    aria-hidden="true"
+                  />
+                </button>
+              );
+            })
+          )}
         </div>
       )}
+    </Card>
+  );
+
+  const otherTopicsAndPendingCard = (
+    <Card className="space-y-3 p-4">
+      {compactPendingStrip}
 
       {/* Other Parallel Active/Follow-up Regions (Section 3A) */}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xs font-semibold tracking-[-0.01em] text-foreground">
             其他关注专题
@@ -1195,11 +1431,11 @@ export function OverviewPage({
         </div>
 
         {otherFocusRegions.length === 0 ? (
-          <div className="rounded-2xl border border-nodata-border bg-nodata-bg px-3.5 py-3 text-xs text-nodata-fg">
+          <div className="rounded-2xl border border-nodata-border bg-nodata-bg px-3 py-2.5 text-xs text-nodata-fg">
             其余身体分区当前暂无已确认记录，可随时在「快捷记录」补充检查或体征。
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {otherFocusRegions.map((region) => {
               const Icon = getRegionIcon(region.region_code);
               return (
@@ -1207,10 +1443,10 @@ export function OverviewPage({
                   key={region.region_code}
                   type="button"
                   onClick={() => setSelectedRegion(region.region_code)}
-                  className="flex w-full items-center justify-between gap-2.5 rounded-2xl border border-border/90 bg-surface-subtle/45 px-3 py-2.5 text-left transition-all hover:border-accent-lavender-border hover:bg-surface-subtle"
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-border/90 bg-surface-subtle/45 px-3 py-2 text-left transition-all hover:border-accent-lavender-border hover:bg-surface-subtle"
                 >
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground">
+                  <div className="flex min-w-0 items-start gap-2">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
                       <Icon className="h-3.5 w-3.5 stroke-[1.6]" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -1413,8 +1649,8 @@ export function OverviewPage({
   );
 
   const yearlyTimelineDock = (
-    <section aria-label="按年历程时间轴" className="space-y-3">
-      <div className="surface-card flex flex-col gap-2.5 rounded-[24px] border border-border bg-card/95 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+    <section aria-label="按年历程时间轴" className="space-y-2.5">
+      <div className="surface-card flex flex-col gap-2 rounded-[22px] border border-border bg-card/95 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
         {/* Left & Center: 全部历程 + Dynamic Year Pills */}
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5">
           <button
@@ -1625,13 +1861,65 @@ export function OverviewPage({
     </section>
   );
 
+  const trendSeriesCount = safeOverview?.metric_series.length ?? 0;
+  const trendMarkerCount = safeOverview?.medication_markers.length ?? 0;
+
   const trendMedChartSection = (
     <section
       id="overview-trend-chart"
       aria-label="指标趋势与用药影响叠加曲线"
-      className="scroll-mt-24"
+      className="scroll-mt-20"
     >
-      {safeOverview ? (
+      {isDesktop ? (
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => setDesktopChartOpen((v) => !v)}
+            aria-expanded={desktopChartOpen}
+            className="surface-card flex w-full items-center justify-between gap-3 rounded-[22px] border border-border bg-card/95 px-4 py-2.5 text-left transition-colors hover:border-accent-lavender-border"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-accent-lavender-border bg-accent-lavender-soft text-accent-lavender-fg">
+                <TrendingUp className="h-3.5 w-3.5 stroke-[1.7]" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold tracking-[-0.01em] text-foreground">
+                  指标趋势与用药影响曲线
+                </p>
+                <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                  {safeOverview
+                    ? trendSeriesCount > 0
+                      ? `${trendSeriesCount} 条按单位/设备分轨曲线 · ${trendMarkerCount} 条用药时间标记 · 仅作时间关联参考`
+                      : '暂无指标数据，在快捷记录添加血糖/血压/尿酸后自动生成分轨曲线'
+                    : '正在加载指标趋势数据...'}
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface-subtle px-3 py-1 text-[11px] font-medium text-foreground">
+              <span>{desktopChartOpen ? '收起曲线' : '展开曲线'}</span>
+              {desktopChartOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 stroke-[1.7]" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 stroke-[1.7]" aria-hidden="true" />
+              )}
+            </span>
+          </button>
+
+          {desktopChartOpen && (
+            <div>
+              {safeOverview ? (
+                <TrendMedChart
+                  key={person.id}
+                  seriesList={safeOverview.metric_series}
+                  medicationMarkers={safeOverview.medication_markers}
+                />
+              ) : (
+                <div className="h-72 animate-pulse rounded-[22px] border border-border bg-card" />
+              )}
+            </div>
+          )}
+        </div>
+      ) : safeOverview ? (
         <TrendMedChart
           key={person.id}
           seriesList={safeOverview.metric_series}
@@ -1644,18 +1932,18 @@ export function OverviewPage({
   );
 
   const leftPanelSkeleton = (
-    <div className="space-y-4">
-      <div className="space-y-2 border-t border-border/80 pt-4">
-        <div className="h-3.5 w-24 animate-pulse rounded-full bg-surface-subtle" />
-        <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle/80" />
-        <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle/60" />
+    <div className="space-y-3.5">
+      <div className="space-y-1.5 border-t border-border/80 pt-3">
+        <div className="h-3.5 w-20 animate-pulse rounded-full bg-surface-subtle" />
+        <div className="h-10 animate-pulse rounded-xl bg-surface-subtle/80" />
+        <div className="h-10 animate-pulse rounded-xl bg-surface-subtle/60" />
       </div>
-      <div className="space-y-2 border-t border-border/80 pt-4">
-        <div className="h-3.5 w-24 animate-pulse rounded-full bg-surface-subtle" />
+      <div className="space-y-1.5 border-t border-border/80 pt-3">
+        <div className="h-3.5 w-20 animate-pulse rounded-full bg-surface-subtle" />
         {[0, 1, 2, 3, 4].map((idx) => (
           <div
             key={idx}
-            className="h-10 animate-pulse rounded-2xl bg-surface-subtle/75"
+            className="h-8 animate-pulse rounded-xl bg-surface-subtle/75"
           />
         ))}
       </div>
@@ -1663,10 +1951,9 @@ export function OverviewPage({
   );
 
   const rightPanelSkeleton = (
-    <div className="space-y-4">
-      <div className="h-[260px] animate-pulse rounded-[22px] border border-border bg-card" />
-      <div className="h-[150px] animate-pulse rounded-[22px] border border-border bg-card" />
-      <div className="h-[160px] animate-pulse rounded-[22px] border border-border bg-card" />
+    <div className="space-y-3">
+      <div className="h-[340px] animate-pulse rounded-[22px] border border-border bg-card" />
+      <div className="h-[190px] animate-pulse rounded-[22px] border border-border bg-card" />
     </div>
   );
 
@@ -1674,37 +1961,37 @@ export function OverviewPage({
   const atlasSelectedRegionProp = safeOverview ? effectiveSelectedRegion : null;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-2.5">
       {feedback && (
         <InlineAlert tone={feedback.tone} message={feedback.text} />
       )}
 
       {isDesktop ? (
-        /* DESKTOP (>= 768px): 3-Column Spatial Body Atlas Stage + Bottom Yearly Dock + Full-Width TrendMedChart */
+        /* DESKTOP (>= 768px): Balanced Single-Viewport 3-Column Hero Stage + Bottom Yearly Dock + Expandable Trend Curve */
         <>
           <section
             aria-label="桌面三栏身体图谱工作台"
-            className="grid grid-cols-1 items-start gap-5 md:grid-cols-12"
+            className="grid grid-cols-1 items-stretch gap-3.5 md:grid-cols-12"
           >
-            {/* Left Column (lg:col-span-3): Member Profile, Core Vitals & Accessible 6-Region List */}
-            <Card className="flex flex-col gap-5 rounded-[24px] p-5 md:col-span-5 lg:col-span-3">
+            {/* Left Column (lg:col-span-3): Compact Member Profile, Core Vitals & 6-Region Directory */}
+            <Card className="flex flex-col gap-3 rounded-[24px] p-4 md:col-span-5 lg:col-span-3">
               {memberProfileHeader}
               {isOverviewLoading ? (
                 leftPanelSkeleton
               ) : (
                 <>
-                  <div className="border-t border-border/80 pt-4">
+                  <div className="border-t border-border/80 pt-2.5">
                     {coreMetricsQuickView}
                   </div>
-                  <div className="border-t border-border/80 pt-4">
+                  <div className="border-t border-border/80 pt-2.5">
                     {regionDirectoryList}
                   </div>
                 </>
               )}
             </Card>
 
-            {/* Center Column (lg:col-span-5): Persistent 3D Porcelain-Glass Body Atlas Stage (never unmounted on person switch) */}
-            <div className="surface-card rounded-[26px] md:col-span-7 lg:col-span-5">
+            {/* Center Column (lg:col-span-5): Persistent 3D Upper-Body Glass Atlas Stage (stretches edge-to-edge) */}
+            <div className="surface-card flex flex-col rounded-[26px] md:col-span-7 lg:col-span-5">
               <BodyAtlas3D
                 regions={atlasRegionsProp}
                 selectedRegionCode={atlasSelectedRegionProp}
@@ -1713,15 +2000,15 @@ export function OverviewPage({
               />
             </div>
 
-            {/* Right Column (lg:col-span-4): Focused Region Detail + Other Parallel Topics + Active Meds */}
-            <div className="space-y-4 md:col-span-12 lg:col-span-4">
+            {/* Right Column (lg:col-span-4): Pending Strip + Focused Region Detail + Compact Meds/Topics Switcher */}
+            <div className="flex flex-col gap-2.5 md:col-span-12 lg:col-span-4">
               {isOverviewLoading ? (
                 rightPanelSkeleton
               ) : (
                 <>
+                  {compactPendingStrip}
                   {selectedRegionDetailCard}
-                  {otherTopicsAndPendingCard}
-                  {activeMedsCard}
+                  {desktopCompactUtilityCard}
                 </>
               )}
             </div>
@@ -1729,25 +2016,25 @@ export function OverviewPage({
 
           {/* Bottom Yearly Timeline Dock */}
           {isOverviewLoading ? (
-            <div className="h-14 animate-pulse rounded-full border border-border bg-card" />
+            <div className="h-12 animate-pulse rounded-full border border-border bg-card" />
           ) : (
             yearlyTimelineDock
           )}
 
-          {/* Full-Width Embedded Medication-Impact Curve */}
+          {/* Expandable Medication-Impact Curve Strip (1 click or via 看曲线) */}
           {trendMedChartSection}
         </>
       ) : (
-        /* MOBILE H5 (< 768px): Zero-Overflow Stacked Mobile Flow */
-        <div className="space-y-4">
-          {/* 1. Compact Member Context + Quick Metric Strip */}
-          <Card className="space-y-3.5 rounded-[22px] p-4">
+        /* MOBILE H5 (< 768px): Compact Zero-Overflow Stacked Mobile Flow */
+        <div className="space-y-3.5">
+          {/* 1. Compact Member Context + Horizontal Quick Metric Strip */}
+          <Card className="space-y-3 rounded-[22px] p-3.5">
             {memberProfileHeader}
-            <div className="border-t border-border/80 pt-3">
+            <div className="border-t border-border/80 pt-2.5">
               {isOverviewLoading ? (
                 <div className="space-y-2">
                   <div className="h-3.5 w-24 animate-pulse rounded-full bg-surface-subtle" />
-                  <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle/75" />
+                  <div className="h-10 animate-pulse rounded-xl bg-surface-subtle/75" />
                 </div>
               ) : (
                 coreMetricsQuickView
@@ -1755,8 +2042,8 @@ export function OverviewPage({
             </div>
           </Card>
 
-          {/* 2. Persistent Compact 3D Body Atlas + Accessible Region Selector Chips */}
-          <div className="space-y-2.5">
+          {/* 2. Persistent Compact 3D Upper-Body Atlas + Accessible Region Selector Chips */}
+          <div className="space-y-2">
             <div className="surface-card rounded-[26px]">
               <BodyAtlas3D
                 regions={atlasRegionsProp}

@@ -643,9 +643,9 @@ export function AppShell() {
       </header>
 
       {/* Full-Width Main Workspace Canvas (max-w-[1440px] on desktop) */}
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3.5 pt-3 pb-24 sm:px-5 md:px-6 md:pt-3.5 md:pb-10 lg:px-7">
-        {/* Desktop Persistent Context Strip: always displays who is being viewed, role & data_updated_at */}
-        {selectedPerson && (
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3.5 pt-3 pb-24 sm:px-5 md:px-6 md:pt-3 md:pb-6 lg:px-7">
+        {/* Desktop Context Strip on secondary tabs (Overview already shows member identity in Left Panel) */}
+        {selectedPerson && activeTab !== 'overview' && (
           <div className="mb-3 hidden items-center justify-between gap-3 px-1 text-xs text-muted-foreground tabular-nums md:flex">
             <div className="flex min-w-0 items-center gap-2">
               <span className="truncate">
@@ -666,15 +666,9 @@ export function AppShell() {
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {activeTab !== 'overview' ? (
-                <span className="rounded-full border border-border bg-card/85 px-2.5 py-0.5 text-[11px] font-medium text-foreground">
-                  {getTabLabel(activeTab)}
-                </span>
-              ) : (
-                <span className="text-[11px] text-muted-foreground">
-                  单权威私有档案 · 按人独立隔离
-                </span>
-              )}
+              <span className="rounded-full border border-border bg-card/85 px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+                {getTabLabel(activeTab)}
+              </span>
             </div>
           </div>
         )}
